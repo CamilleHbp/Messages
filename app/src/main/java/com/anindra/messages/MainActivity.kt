@@ -956,6 +956,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    init {
+        scope.launch(Dispatchers.IO) {
+            com.anindra.messages.sms.ScheduledMessageSender.restoreAlarms(getApplication())
+        }
+    }
+
     fun scheduledMessages() = repo.scheduledMessages()
 
     fun scheduleMessage(
@@ -963,14 +969,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         body: String,
         timestamp: Long,
         conversationId: Long,
+        subId: Int = settings.simSubscriptionId,
         onResult: (Boolean) -> Unit = {}
     ) {
         scope.launch(Dispatchers.IO) {
             val ok = runCatching {
-                val subId = settings.simSubscriptionId
                 repo.addScheduledMessage(address, body, timestamp, conversationId, subId) { id ->
                     com.anindra.messages.sms.ScheduledMessageSender.schedule(
-                        getApplication(), id, address, body, subId, timestamp
+                        getApplication(), id, timestamp
                     )
                 }
             }.isSuccess
@@ -999,7 +1005,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val ok = runCatching {
                 repo.updateScheduledMessage(id, timestamp) { row ->
                     com.anindra.messages.sms.ScheduledMessageSender.schedule(
-                        getApplication(), id, row.address, row.body, row.subId, timestamp
+                        getApplication(), row.id, row.timestamp
                     )
                 }
             }.isSuccess
