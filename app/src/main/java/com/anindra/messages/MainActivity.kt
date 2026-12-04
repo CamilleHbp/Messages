@@ -18,6 +18,9 @@ import android.provider.Telephony
 import android.app.role.RoleManager
 import kotlinx.coroutines.withContext
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.lifecycle.lifecycleScope
+import com.anindra.messages.sms.MmsDownloader
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.core.app.NotificationManagerCompat
@@ -306,6 +309,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         repo.conversationByIdFlow(id)
 
     fun markRead(id: Long) = scope.launch { repo.markReadSuspend(id) }
+
+    fun setPreferredReplySim(id: Long, subId: Int) = repo.setPreferredReplySim(id, subId)
 
     fun setViewedConversation(id: Long) { repo.viewedConversationId = id }
 
@@ -631,19 +636,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Saves a message attachment (e.g. an MMS picture) to the gallery (#235).
      *  Reads the bytes through the resolver so provider-backed
      *  `content://mms/part/...` URIs and our own cache URIs both work. */
-    fun saveMessageImage(messageId: Long) {
+    fun saveMessageImage(messageId: Long, selectedPhoto: String? = null) {
         scope.launch {
             val app = getApplication<Application>()
             val resolver = app.contentResolver
             val msg = repo.messageByIdSuspend(messageId)
-            if (msg == null || msg.mediaUri.isBlank()) {
+            val photo = selectedPhoto ?: msg?.mediaUri
+            if (msg == null || photo == null || photo !in msg.photoUris) {
                 Toast.makeText(app, R.string.chat_image_save_failed, Toast.LENGTH_SHORT).show()
                 return@launch
             }
-            val uri = Uri.parse(msg.mediaUri)
+            val uri = Uri.parse(photo)
             val bytes = runCatching { resolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
             val mime = MmsSupport.mimeForSavedAttachment(
-                msg.mediaUri, runCatching { resolver.getType(uri) }.getOrNull()
+                photo, runCatching { resolver.getType(uri) }.getOrNull()
             )
             val convo = repo.conversationByIdSuspend(msg.conversationId)
             val name = MmsSupport.savedAttachmentName(
@@ -900,7 +906,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun conversationIdForAddress(address: String): Long? = repo.conversationIdForAddress(address)
 
-    fun forwardMessages(messageIds: List<Long>, destination: ForwardTarget, onForwarded: () -> Unit) {
+    fun forwardMessages(messageIds: List<Long>, destination: ForwardTarget, selectedPhoto: String? = null, onForwarded: () -> Unit) {
         scope.launch {
             val targetId = destination.conversationId ?: repo.getOrCreateConversation(destination.number, destination.name)
             val target = repo.conversationByIdSuspend(targetId) ?: return@launch
@@ -910,18 +916,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             for (id in messageIds) {
                 val msg = repo.messageByIdSuspend(id) ?: continue
                 val body = if (settings.hideLinks) hideUrls(msg.body) else msg.body
-                when (val plan = ForwardPlan.of(msg, body)) {
-                    is ForwardPlan.Sms -> {
-                        if (plan.body.isBlank()) continue
-                        val stored = repo.sendText(target.id, plan.body, subId) ?: continue
-                        handOffText(target, stored)
+                for (plan in ForwardPlan.forSelection(msg, body, selectedPhoto)) {
+                    when (plan) {
+                        is ForwardPlan.Sms -> {
+                            if (plan.body.isBlank()) continue
+                            val stored = repo.sendText(target.id, plan.body, subId) ?: continue
+                            handOffText(target, stored)
+                        }
+                        is ForwardPlan.Mms -> {
+                            val stored = repo.sendMedia(target.id, "image", plan.mediaUri, plan.caption, subId) ?: continue
+                            handOffMedia(target, stored, Uri.parse(plan.mediaUri), stored.subId)
+                        }
                     }
-                    is ForwardPlan.Mms -> {
-                        val stored = repo.sendMedia(target.id, "image", plan.mediaUri, plan.caption, subId) ?: continue
-                        handOffMedia(target, stored, Uri.parse(plan.mediaUri), stored.subId)
-                    }
+                    forwarded = true
                 }
-                forwarded = true
             }
             if (forwarded) onForwarded()
         }
@@ -1589,6 +1597,17 @@ onOpenAccessibility = { navRoute = "accessibility" },
                             }
                         }
                     }
+                    val waiting by MmsDownloader.manualDownloads.collectAsState()
+                    if (navRoute == "list" && waiting.isNotEmpty()) {
+                        androidx.compose.material3.Snackbar(
+                            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp),
+                            action = {
+                                TextButton(onClick = {
+                                    lifecycleScope.launch(Dispatchers.IO) { MmsDownloader.retryManually(this@MainActivity) }
+                                }) { Text(stringResource(R.string.chat_retry)) }
+                            }
+                        ) { Text(stringResource(R.string.mms_download_waiting)) }
+                    }
                 }
             }
         }
@@ -1655,7 +1674,7 @@ onOpenAccessibility = { navRoute = "accessibility" },
         com.anindra.messages.sms.MmsFacade.profiles(this).invalidate()
         // Catch MMS whose WAP push was missed (e.g. the app was not the default
         // handler at the time); they stay announced in the provider until fetched.
-        com.anindra.messages.sms.MmsDownloader.requestPending(this)
+        lifecycleScope.launch(Dispatchers.IO) { MmsDownloader.requestPending(this@MainActivity) }
     }
 
     override fun onPause() {

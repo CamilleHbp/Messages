@@ -23,6 +23,7 @@ import com.anindra.messages.data.SettingsStore
 import com.anindra.messages.hideUrls
 
 object NotificationHelper {
+    const val EXTRA_MESSAGE_ID = "notification_message_id"
     const val EXTRA_CONVERSATION_ID = "notification_conversation_id"
 
     fun conversationId(intent: Intent): Long? =
@@ -120,7 +121,8 @@ object NotificationHelper {
     private fun groupedStyle(
         context: Context,
         app: com.anindra.messages.MessagesApplication,
-        convoId: Long?,
+        convoId: Long,
+        messageId: Long,
         senderName: String,
         fallbackText: String,
         imageUri: String? = null,
@@ -136,9 +138,7 @@ object NotificationHelper {
         val style = NotificationCompat.MessagingStyle(me)
             .setConversationTitle(senderName)
 
-        val history = convoId
-            ?.let { app.repository.notificationHistory(it, NotificationHistory.MAX_LINES) }
-            .orEmpty()
+        val history = app.repository.notificationHistory(convoId, messageId, NotificationHistory.MAX_LINES)
         // A picture-only MMS has a blank body: it gets a label instead of an
         // empty row, and the picture itself rides along as message data.
         val photoLabel = context.getString(R.string.notif_photo)
@@ -235,29 +235,30 @@ object NotificationHelper {
         return true
     }
 
-    fun show(context: Context, from: String, body: String, imageUri: String? = null, conversationId: Long? = null) {
+    fun show(context: Context, from: String, body: String, conversationId: Long,
+             messageId: Long, subscriptionId: Int, imageUri: String? = null) {
         val app = context.applicationContext as com.anindra.messages.MessagesApplication
-        val convoId = conversationId ?: app.repository.conversationIdForAddress(from)
-        if (convoId != null && app.repository.isConversationVisible(convoId)) return
+        val convoId = conversationId
+        if (app.repository.isConversationVisible(convoId)) return
 
         // create the channel before any early-return: notify() with an unknown
         // channel id is a silent no-op, so the first-ever post must have it ready
         ensureChannel(context)
         if (!canPost(context)) return
 
-        if (convoId != null && !app.repository.getConversationNotificationsEnabledBlocking(convoId)) return
+        if (!app.repository.getConversationNotificationsEnabledBlocking(convoId)) return
 
         // stable per-conversation id: hashCode collisions between different
         // senders would otherwise overwrite each other's PendingIntents and
         // dismiss the wrong notification on quick-reply
-        val notifId = (convoId ?: from.hashCode().toLong()).toInt()
+        val notifId = convoId.toInt()
         val reqCode = notifId and 0x7FFFFFFF
 
         val privacyMode = app.repository.settings.privacyModeEnabled
 
         val tapIntent = Intent(context, MainActivity::class.java)
         tapIntent.putExtra("open_conversation_address", from)
-        if (convoId != null) tapIntent.putExtra(EXTRA_CONVERSATION_ID, convoId)
+        tapIntent.putExtra(EXTRA_CONVERSATION_ID, convoId)
         tapIntent.setPackage(context.packageName)
         tapIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val tap = PendingIntent.getActivity(
@@ -274,11 +275,14 @@ object NotificationHelper {
         // sanitizer can see the whole flow.
         val replyData = Intent(context, QuickReplyReceiver::class.java)
         replyData.action = QuickReplyReceiver.ACTION_REPLY
+        replyData.data = Uri.parse("messages://notification/reply/$messageId")
+        replyData.putExtra(QuickReplyReceiver.EXTRA_SUBSCRIPTION_ID, subscriptionId)
+        replyData.putExtra(EXTRA_MESSAGE_ID, messageId)
         replyData.setPackage(context.packageName)
         replyData.putExtra(QuickReplyReceiver.EXTRA_ADDRESS, from)
         replyData.putExtra(QuickReplyReceiver.EXTRA_FROM, from)
         replyData.putExtra(QuickReplyReceiver.EXTRA_NOTIF_ID, notifId)
-        if (convoId != null) replyData.putExtra(EXTRA_CONVERSATION_ID, convoId)
+        replyData.putExtra(EXTRA_CONVERSATION_ID, convoId)
         val replyIntent = PendingIntent.getBroadcast(
             context, reqCode,
             replyData,
@@ -302,7 +306,7 @@ object NotificationHelper {
         markReadData.setPackage(context.packageName)
         markReadData.putExtra(MarkReadReceiver.EXTRA_ADDRESS, from)
         markReadData.putExtra(MarkReadReceiver.EXTRA_NOTIF_ID, notifId)
-        if (convoId != null) markReadData.putExtra(EXTRA_CONVERSATION_ID, convoId)
+        markReadData.putExtra(EXTRA_CONVERSATION_ID, convoId)
         val markReadIntent = PendingIntent.getBroadcast(
             context, reqCode + 1000,
             markReadData,
@@ -314,10 +318,12 @@ object NotificationHelper {
 
         val deleteData = Intent(context, DeleteMessageReceiver::class.java)
         deleteData.action = DeleteMessageReceiver.ACTION_DELETE
+        deleteData.data = Uri.parse("messages://notification/delete/$messageId")
+        deleteData.putExtra(EXTRA_MESSAGE_ID, messageId)
         deleteData.setPackage(context.packageName)
         deleteData.putExtra(DeleteMessageReceiver.EXTRA_ADDRESS, from)
         deleteData.putExtra(DeleteMessageReceiver.EXTRA_NOTIF_ID, notifId)
-        if (convoId != null) deleteData.putExtra(EXTRA_CONVERSATION_ID, convoId)
+        deleteData.putExtra(EXTRA_CONVERSATION_ID, convoId)
         val deleteIntent = PendingIntent.getBroadcast(
             context, reqCode + 2000,
             deleteData,
@@ -352,8 +358,9 @@ object NotificationHelper {
             .setAutoCancel(true)
             // Launchers that render a count read this field.
             .setNumber(BadgePolicy.badgeCount(BadgePolicy.PER_NOTIFICATION))
+            .addExtras(Bundle().apply { putLong(EXTRA_MESSAGE_ID, messageId) })
             .setContentIntent(tap)
-            .setStyle(groupedStyle(context, app, convoId, senderName, text, imageUri, privacyMode))
+            .setStyle(groupedStyle(context, app, convoId, messageId, senderName, text, imageUri, privacyMode))
         // A heads-up popup is a peek: on a locked screen the panel stays asleep.
         // Only a full-screen intent is treated as a user-initiated wake, so this
         // is what turns the screen on. Privacy mode suppresses it because the
@@ -367,8 +374,17 @@ object NotificationHelper {
         if (actionSettings.notifActionMarkRead) builder.addAction(markReadAction)
         if (actionSettings.notifActionDelete) builder.addAction(deleteAction)
         try {
-            NotificationManagerCompat.from(context).notify(notifId, builder.build())
+            synchronized(this) { NotificationManagerCompat.from(context).notify(notifId, builder.build()) }
         } catch (_: SecurityException) {
+        }
+    }
+
+    @Synchronized
+    fun dismissIfCurrent(context: Context, notificationId: Int, messageId: Long) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        val current = manager.activeNotifications.firstOrNull { it.id == notificationId } ?: return
+        if (current.notification.extras.getLong(EXTRA_MESSAGE_ID, 0) == messageId) {
+            manager.cancel(notificationId)
         }
     }
 

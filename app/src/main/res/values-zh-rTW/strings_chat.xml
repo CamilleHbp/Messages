@@ -119,4 +119,6 @@
     <string name="sms_unknown_recovery">未傳送。請確認號碼與行動網路後再試一次。</string>
     <string name="message_awaiting_delivery">等待送達報告</string>
     <string name="mms_no_eligible_recipients">沒有可接收這張圖片的未封鎖收件人。</string>
+    <string name="sms_segment_count">簡訊段數 · %1$d</string>
+    <string name="mms_download_waiting">需要重新嘗試下載多媒體簡訊。</string>
 </resources>

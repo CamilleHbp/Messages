@@ -184,7 +184,9 @@ class PduHeaders {
                 HeaderField.MESSAGE_CLASS, HeaderField.MESSAGE_SIZE, HeaderField.TRANSACTION_ID,
             )
             MessageType.NOTIFYRESP_IND -> listOf(HeaderField.STATUS, HeaderField.TRANSACTION_ID)
-            MessageType.RETRIEVE_CONF -> listOf(HeaderField.CONTENT_TYPE, HeaderField.DATE)
+            MessageType.RETRIEVE_CONF -> if (octetOrNull(HeaderField.RETRIEVE_STATUS).let {
+                it == null || it == HeaderField.RETRIEVE_STATUS_OK
+            }) listOf(HeaderField.CONTENT_TYPE, HeaderField.DATE) else emptyList()
             MessageType.DELIVERY_IND -> listOf(
                 HeaderField.DATE, HeaderField.MESSAGE_ID, HeaderField.STATUS, HeaderField.TO,
             )

@@ -35,14 +35,18 @@ object MmsSupport {
 
     data class Address(val type: Int, val value: String)
     data class Part(val id: Long, val mime: String, val text: String? = null)
-    data class Content(val body: String, val imageId: Long?, val omittedParts: Int)
+    data class Content(val body: String, val imageIds: List<Long>, val omittedParts: Int) {
+        val imageId: Long? get() = imageIds.firstOrNull()
+    }
     data class InboundMms(
         val address: String,
         val body: String,
         val timestamp: Long,
         /** The picture of a picture MMS, or null. A picture-only MMS has a blank [body]. */
         val imageUri: String? = null,
-        val conversationId: Long? = null
+        val conversationId: Long,
+        val messageId: Long,
+        val subscriptionId: Int
     )
     /** [subscriptionId] is the line the announcement was filed under, or -1 when the
      *  provider does not record one. The downloaded message keeps it. */
@@ -187,14 +191,14 @@ object MmsSupport {
     )
 
     fun content(parts: List<Part>): Content {
-        val image = parts.firstOrNull { it.id > 0 && isImage(it.mime) }
+        val images = parts.filter { it.id > 0 && isImage(it.mime) }.map { it.id }.distinct()
         val text = parts.filter { mime(it.mime) == "text/plain" }.mapNotNull { it.text }
             .filter { it.isNotBlank() }.joinToString("\n")
         val omitted = parts.count {
-            mime(it.mime) !in setOf("text/plain", "application/smil") && it !== image
+            mime(it.mime) !in setOf("text/plain", "application/smil") && !(it.id > 0 && isImage(it.mime))
         }
         val notice = if (omitted > 0) "[MMS: $omitted additional/unsupported attachment(s) not displayed]" else ""
-        return Content(listOf(text, notice).filter { it.isNotEmpty() }.joinToString("\n"), image?.id, omitted)
+        return Content(listOf(text, notice).filter { it.isNotEmpty() }.joinToString("\n"), images, omitted)
     }
 
     fun decodeText(bytes: ByteArray, charset: Int): String {

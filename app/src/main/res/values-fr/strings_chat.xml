@@ -119,4 +119,6 @@
     <string name="sms_unknown_recovery">Message non envoyé. Vérifiez le numéro et votre connexion au réseau mobile, puis réessayez.</string>
     <string name="message_awaiting_delivery">En attente de l’accusé de réception</string>
     <string name="mms_no_eligible_recipients">Aucun destinataire non bloqué ne peut recevoir cette photo.</string>
+    <string name="sms_segment_count">Segments SMS · %1$d</string>
+    <string name="mms_download_waiting">Le téléchargement du MMS doit être relancé.</string>
 </resources>

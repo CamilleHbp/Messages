@@ -12,14 +12,13 @@ sealed interface ForwardPlan {
     data class Mms(val mediaUri: String, val caption: String) : ForwardPlan
 
     companion object {
-        private const val MEDIA_IMAGE = "image"
-
-        /** [body] has already had links hidden if the "hide links" setting is on. */
-        fun of(msg: Message, body: String): ForwardPlan =
-            if (msg.mediaType == MEDIA_IMAGE && msg.mediaUri.isNotBlank()) {
-                Mms(msg.mediaUri, body)
-            } else {
-                Sms(body)
+        fun forSelection(msg: Message, body: String, selectedPhoto: String? = null): List<ForwardPlan> {
+            val photos = msg.photoUris
+            if (selectedPhoto != null) {
+                return if (selectedPhoto in photos) listOf(Mms(selectedPhoto, body)) else emptyList()
             }
+            if (photos.isEmpty()) return listOf(Sms(body))
+            return photos.mapIndexed { index, uri -> Mms(uri, if (index == 0) body else "") }
+        }
     }
 }

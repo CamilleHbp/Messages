@@ -123,4 +123,6 @@
     <string name="sms_unknown_recovery">送信できませんでした。電話番号と電波の状態を確認して再試行してください。</string>
     <string name="message_awaiting_delivery">配信レポートを待機中</string>
     <string name="mms_no_eligible_recipients">この画像を受信できる、ブロックされていない宛先がありません。</string>
+    <string name="sms_segment_count">SMS 分割数 · %1$d</string>
+    <string name="mms_download_waiting">MMS のダウンロードをもう一度お試しください。</string>
 </resources>

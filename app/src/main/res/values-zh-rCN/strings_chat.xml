@@ -119,4 +119,6 @@
     <string name="sms_unknown_recovery">未发送。请检查号码和移动网络后重试。</string>
     <string name="message_awaiting_delivery">等待送达报告</string>
     <string name="mms_no_eligible_recipients">没有可接收此图片的未屏蔽收件人。</string>
+    <string name="sms_segment_count">短信段数 · %1$d</string>
+    <string name="mms_download_waiting">需要重试下载彩信。</string>
 </resources>

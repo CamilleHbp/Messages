@@ -7,7 +7,7 @@ import java.io.File
 
 /**
  * #285: the incoming-message notification offers a Delete action that moves the
- * newest message of that conversation to Trash (so it stays recoverable) and
+ * identified message of that conversation to Trash (so it stays recoverable) and
  * dismisses the notification. Delete means Trash, never a permanent purge.
  */
 class NotificationDeleteActionTest {
@@ -44,7 +44,7 @@ class NotificationDeleteActionTest {
     fun theReceiverTrashesInsteadOfPurgingAndDismisses() {
         assertTrue(
             "the notification delete must soft-delete (Trash), not purge",
-            receiver.contains("deleteMessageSuspend")
+            receiver.contains("trashNotifiedMessage(convoId, messageId)")
         )
         assertFalse(
             "a permanent purge from a notification would be unrecoverable",
@@ -52,7 +52,7 @@ class NotificationDeleteActionTest {
         )
         assertTrue(
             "the notification must be dismissed after deleting",
-            receiver.contains("NotificationManagerCompat.from(context).cancel")
+            receiver.contains("NotificationHelper.dismissIfCurrent(context, notifId, messageId)")
         )
     }
 
@@ -68,11 +68,11 @@ class NotificationDeleteActionTest {
     }
 
     @Test
-    fun theTargetIsTheNewestIncomingMessage() {
-        assertTrue(repository.contains("fun latestReceivedMessageIdSuspend("))
+    fun theTargetIsTheExactIncomingMessage() {
+        assertTrue(repository.contains("id=? AND conversation_id=? AND is_me=0 AND deleted_at=0"))
         assertTrue(
             "the delete target must be an incoming message",
-            repository.contains("is_me=0")
+            sms.contains("deleteData.putExtra(EXTRA_MESSAGE_ID, messageId)")
         )
     }
 

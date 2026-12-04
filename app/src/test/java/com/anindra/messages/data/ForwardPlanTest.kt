@@ -13,14 +13,14 @@ class ForwardPlanTest {
 
     @Test
     fun textMessageForwardsAsSms() {
-        val plan = ForwardPlan.of(msg(), "hello")
+        val plan = ForwardPlan.forSelection(msg(), "hello").single()
         assertTrue(plan is ForwardPlan.Sms)
         assertEquals("hello", (plan as ForwardPlan.Sms).body)
     }
 
     @Test
     fun imageMessageForwardsAsMmsCarryingTheAttachment() {
-        val plan = ForwardPlan.of(msg("image", "content://media/42"), "caption")
+        val plan = ForwardPlan.forSelection(msg("image", "content://media/42"), "caption").single()
         assertTrue(plan is ForwardPlan.Mms)
         plan as ForwardPlan.Mms
         assertEquals("content://media/42", plan.mediaUri)
@@ -29,19 +29,19 @@ class ForwardPlanTest {
 
     @Test
     fun imageWithoutAUriFallsBackToSms() {
-        val plan = ForwardPlan.of(msg("image", ""), "caption")
+        val plan = ForwardPlan.forSelection(msg("image", ""), "caption").single()
         assertTrue(plan is ForwardPlan.Sms)
     }
 
     @Test
     fun nonImageMediaForwardsAsSms() {
-        val plan = ForwardPlan.of(msg("voice", "content://voice/7"), "hi")
+        val plan = ForwardPlan.forSelection(msg("voice", "content://voice/7"), "hi").single()
         assertTrue(plan is ForwardPlan.Sms)
     }
 
     @Test
     fun anImageWithNoCaptionStillForwardsAsMms() {
-        val plan = ForwardPlan.of(msg("image", "content://media/42"), "")
+        val plan = ForwardPlan.forSelection(msg("image", "content://media/42"), "").single()
         assertTrue(plan is ForwardPlan.Mms)
         assertEquals("", (plan as ForwardPlan.Mms).caption)
     }

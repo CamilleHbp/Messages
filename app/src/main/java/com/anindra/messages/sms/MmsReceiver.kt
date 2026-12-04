@@ -28,7 +28,7 @@ class MmsReceiver : BroadcastReceiver() {
         MmsTrace.i("MmsDownload", "WAP push broadcast: action=${intent.action} type=${intent.type}")
         if (!MmsSupport.isMmsWapPush(intent.action, intent.type)) return
         val data = intent.getByteArrayExtra("data")
-        val subscriptionId = intent.getIntExtra("subscription", -1)
+        val subscriptionId = receivedSubscription(context, intent)
         val app = context.applicationContext
         val pendingResult = goAsync()
         val wakeLock = ReceiverWakeLock.acquire(context, "mms-notification")

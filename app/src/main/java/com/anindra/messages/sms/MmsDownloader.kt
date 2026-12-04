@@ -8,14 +8,19 @@ import android.net.Uri
 import com.anindra.messages.data.MmsProviderReader
 import com.anindra.messages.data.MmsRetry
 import com.anindra.messages.data.MmsSupport
-import androidx.core.content.FileProvider
 import com.anindra.messages.mms.WspMmsCodec
-import com.anindra.messages.mms.pdu.HeaderField
-import com.anindra.messages.mms.pdu.MessageType
 import com.anindra.messages.mms.pdu.PduParser
 import com.anindra.messages.mms.store.MmsBox
-import java.io.File
-import java.util.concurrent.ConcurrentHashMap
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.Worker
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.util.UUID
+import java.util.concurrent.TimeUnit
 
 /**
  * Fetches incoming MMS from the carrier. Since KitKat the platform no longer
@@ -35,14 +40,31 @@ internal object MmsDownloader {
     private const val TAG = "MmsDownload"
     private const val EXTRA_MMS_URI = "mms_uri"
 
-    private class Attempt(
-        var count: Int = 0,
-        var lastAt: Long = 0L,
-        var location: String? = null,
-        var subscriptionId: Int = -1,
-    )
+    private const val EXTRA_TOKEN = "mms_attempt"
+    private const val LEASE_MS = 15 * 60_000L
+    private enum class Phase { InFlight, Backoff, Manual, Finished }
+    private data class Attempt(val count: Int, val token: String, val phase: Phase, val due: Long)
 
-    private val attempts = ConcurrentHashMap<String, Attempt>()
+    private val manual = MutableStateFlow<Set<Long>>(emptySet())
+    val manualDownloads = manual.asStateFlow()
+
+    private fun prefs(context: Context) = context.getSharedPreferences("mms_downloads", Context.MODE_PRIVATE)
+
+    private fun attempt(context: Context, id: Long): Attempt? {
+        val fields = prefs(context).getString(id.toString(), null)?.split('|') ?: return null
+        return Attempt(fields[0].toInt(), fields[1], Phase.valueOf(fields[2]), fields[3].toLong())
+    }
+
+    private fun save(context: Context, id: Long, state: Attempt?) {
+        val editor = prefs(context).edit()
+        if (state == null) editor.remove(id.toString())
+        else editor.putString(id.toString(), "${state.count}|${state.token}|${state.phase}|${state.due}")
+        check(editor.commit()) { "Could not save MMS download progress" }
+        manual.value = if (state?.phase == Phase.Manual) manual.value + id else manual.value - id
+    }
+
+    private fun name(id: Long, token: String?) =
+        if (token == null) MmsStaging.nameFor(id) else "mms-recv-$id-$token.dat"
 
     /**
      * A notification arrived: store it, then fetch everything announced.
@@ -51,6 +73,7 @@ internal object MmsDownloader {
      * so a push that is not stored here is lost, and the sweep below would find
      * only what an earlier run left behind.
      */
+    @Synchronized
     fun onWapPush(context: Context, data: ByteArray? = null, subscriptionId: Int = -1) {
         if (data != null) announce(context, data, subscriptionId)
         else MmsTrace.w(TAG, "WAP push without a PDU")
@@ -69,7 +92,7 @@ internal object MmsDownloader {
         // is already waiting must not be filed twice.
         val waiting = runCatching {
             MmsProviderReader(context.contentResolver).pendingDownloads()
-                .any { it.contentLocation?.trim() == location }
+                .any { it.contentLocation?.trim() == location && it.subscriptionId == subscriptionId }
         }.getOrDefault(false)
         if (waiting) {
             MmsTrace.i(TAG, "MMS notification already waiting, not stored again")
@@ -80,237 +103,189 @@ internal object MmsDownloader {
         else MmsTrace.i(TAG, "MMS notification stored as $stored")
     }
 
-    private fun stagingFile(context: Context, rowId: Long) =
-        MmsStaging.file(context, MmsStaging.nameFor(rowId))
-
-    /** A refusal PDU is a handful of header bytes; a real message is far larger. */
-    private const val REFUSAL_PDU_MAX_BYTES = 512
-
-    /**
-     * Turns the PDU the platform wrote for [rowId] into a stored message: the
-     * downloaded `m-retrieve-conf` replaces the announcement row. Returns false
-     * when there is nothing usable, so the caller can treat it as a failure.
-     *
-     * [subscriptionId] is the line the announcement was stored under, and the
-     * message has to keep it: a retrieved message filed under no line is a
-     * different message from the one the carrier delivered to that SIM.
-     */
-    private fun storeRetrieved(context: Context, rowId: Long, subscriptionId: Int): Boolean {
-        val file = stagingFile(context, rowId)
-        try {
-            val bytes = file.takeIf { it.exists() }?.readBytes()
-            if (bytes == null || bytes.isEmpty()) {
-                MmsTrace.w(TAG, "MMS $rowId: platform reported success but wrote no PDU")
-                return false
-            }
-            // Named and logged rather than swallowed: the reason a PDU was
-            // rejected is the only thing that distinguishes one carrier's
-            // encoding from another's, and "unreadable" never says which.
-            val parser = PduParser(bytes)
-            val retrieved = parser.parse()
-            if (retrieved == null) {
-                val reason = parser.failureReason ?: "no reason recorded"
-                MmsTrace.w(TAG, "MMS $rowId: downloaded PDU is unreadable (${bytes.size} bytes): $reason")
-                // A few dozen bytes is the carrier's refusal notice, never a
-                // message; keeping the announcement would re-request it on every
-                // start forever.
-                if (bytes.size < REFUSAL_PDU_MAX_BYTES) {
-                    MmsFacade.store(context).delete(Uri.parse(MmsSupport.messageContentUri(rowId)))
-                    MmsTrace.i(TAG, "MMS $rowId: carrier no longer has the message, announcement removed")
-                    return true
-                }
-                return false
-            }
-            val announcement = Uri.parse(MmsSupport.messageContentUri(rowId))
-            val store = MmsFacade.store(context)
-            val status = retrieved.retrieveStatus
-            if (retrieved.messageType == MessageType.RETRIEVE_CONF &&
-                status != null && status != HeaderField.RETRIEVE_STATUS_OK
-            ) {
-                store.delete(announcement)
-                MmsTrace.i(
-                    TAG,
-                    "MMS $rowId: carrier refused the download (retrieve-status 0x%02X), announcement removed"
-                        .format(status),
-                )
-                return true
-            }
-            val stored = store.persist(retrieved, MmsBox.INBOX, subscriptionId)
-            if (stored == null) {
-                MmsTrace.w(TAG, "MMS $rowId: downloaded message could not be stored")
-                return false
-            }
-            // The announcement is superseded by the message itself, and only
-            // once the message has a row of its own.
-            if (!store.delete(announcement)) {
-                MmsTrace.w(TAG, "MMS $rowId: announcement left behind, message may show twice")
-            }
-            MmsTrace.i(TAG, "MMS $rowId stored as $stored (${bytes.size} bytes)")
-            return true
-        } finally {
-            file.delete()
+    private fun retrieve(context: Context, rowId: Long, subscriptionId: Int, fileName: String): Int {
+        val file = MmsStaging.file(context, fileName)
+        if (!file.isFile) return MmsRetry.AUTO_RETRY
+        val parser = PduParser(file.readBytes())
+        val retrieved = parser.parse()
+        val outcome = MmsRetry.retrieveOutcome(retrieved)
+        if (outcome != MmsRetry.SUCCEEDED || retrieved == null) {
+            MmsTrace.w(TAG, "MMS $rowId download could not be stored: status=${retrieved?.retrieveStatus}, ${parser.failureReason}")
+            return outcome
         }
+        val stored = MmsFacade.store(context).finishDownload(rowId, retrieved, subscriptionId)
+        return if (stored) MmsRetry.SUCCEEDED else MmsRetry.AUTO_RETRY
     }
 
-    private fun stagingUri(context: Context, rowId: Long): Uri? =
-        MmsStaging.uriFor(context, MmsStaging.nameFor(rowId), write = true)
-
-    /** Re-requests any announced MMS still waiting to be fetched, covering a
-     *  WAP broadcast that was missed while the app was not the default handler. */
+    @Synchronized
     fun requestPending(context: Context) {
         val rows = try {
             MmsProviderReader(context.contentResolver).pendingDownloads()
-        } catch (t: Throwable) {
-            MmsTrace.w(TAG, "pending MMS query failed: ${t.message}")
-            emptyList()
+        } catch (e: Exception) {
+            MmsTrace.w(TAG, "pending MMS query failed", e)
+            return
         }
-        // The count is the first thing to check when nothing arrives: a WAP push
-        // that produced no pending row never reached the download path at all.
-        MmsTrace.i(TAG, "pending MMS notifications: ${rows.size}")
+        val ids = rows.mapTo(mutableSetOf()) { it.id }
+        for (key in prefs(context).all.keys) {
+            val id = key.toLongOrNull() ?: continue
+            if (id !in ids) forget(context, id)
+        }
         MmsFacade.diagnostics.pendingSwept(rows.size)
+        MmsTrace.i(TAG, "pending MMS notifications: ${rows.size}")
         for (row in rows) request(context, row)
     }
 
-    /**
-     * Asks the platform to fetch the announced MMS [row] from its
-     * Content-Location. Refused while a previous attempt for the same message
-     * is still inside its backoff window, and impossible at all without a
-     * location.
-     */
-    fun request(context: Context, row: MmsSupport.PendingDownload): Boolean {
-        val location = MmsSupport.downloadLocation(row.contentLocation)
-        if (location == null) {
-            MmsTrace.w(TAG, "announced MMS ${row.id} has no Content-Location to fetch")
-            return false
+    @Synchronized
+    fun retryManually(context: Context) {
+        val rows = MmsProviderReader(context.contentResolver).pendingDownloads()
+        for (row in rows) {
+            if (attempt(context, row.id)?.phase == Phase.Manual) {
+                save(context, row.id, null)
+                request(context, row)
+            }
         }
-        val key = MmsSupport.messageContentUri(row.id)
+        manual.value = manual.value.intersect(rows.map { it.id }.toSet())
+    }
+
+    private fun forget(context: Context, id: Long) {
+        attempt(context, id)?.let { MmsStaging.release(context, name(id, it.token)) }
+        save(context, id, null)
+    }
+
+    private fun clearAnnouncement(context: Context, id: Long, state: Attempt) {
+        save(context, id, state.copy(phase = Phase.Finished))
+        if (MmsFacade.store(context).delete(Uri.parse(MmsSupport.messageContentUri(id)))) {
+            forget(context, id)
+        }
+    }
+
+    private fun request(context: Context, row: MmsSupport.PendingDownload) {
         val now = System.currentTimeMillis()
-        val attempt = attempts.computeIfAbsent(key) { Attempt() }
-        if (!MmsRetry.shouldRetryNow(
-                MmsRetry.AUTO_RETRY, attempt.count, attempt.lastAt, now
-            )
-        ) {
-            MmsTrace.i(TAG, "MMS download for $key still backing off (${attempt.count} attempts)")
-            // No transfer for this row is in flight, so the staging file left by
-            // the last one is dead weight. A row that keeps failing every launch
-            // would otherwise leave one behind for as long as the app is installed.
-            MmsStaging.release(context, MmsStaging.nameFor(row.id))
-            return false
+        val old = attempt(context, row.id)
+        when (old?.phase) {
+            Phase.Manual -> { manual.value += row.id; return }
+            Phase.Finished -> { clearAnnouncement(context, row.id, old); return }
+            Phase.InFlight, Phase.Backoff -> {
+                if (old.due > now) {
+                    schedule(context, row.id, old)
+                    return
+                }
+                if (old.phase == Phase.InFlight) {
+                    MmsStaging.release(context, name(row.id, old.token))
+                    failed(context, row.id, old, MmsRetry.AUTO_RETRY)
+                    return
+                }
+            }
+            null -> Unit
         }
-        attempt.count++
-        attempt.lastAt = now
-        attempt.location = location
-        attempt.subscriptionId = row.subscriptionId
-        MmsFacade.diagnostics.downloadRequested(row.id, location, attempt.count)
-        val name = MmsStaging.nameFor(row.id)
-        val destination = stagingUri(context, row.id)
-        if (destination == null) {
-            attempt.count--
-            return false
-        }
-        return try {
+        val location = MmsSupport.downloadLocation(row.contentLocation) ?: return
+        val state = Attempt((old?.count ?: 0) + 1, UUID.randomUUID().toString(), Phase.InFlight, now + LEASE_MS)
+        save(context, row.id, state)
+        schedule(context, row.id, state)
+        val key = MmsSupport.messageContentUri(row.id)
+        val fileName = name(row.id, state.token)
+        MmsFacade.diagnostics.downloadRequested(row.id, location, state.count)
+        try {
+            val destination = MmsStaging.uriFor(context, fileName, write = true)
+                ?: throw java.io.IOException("No writable MMS destination")
             val completion = PendingIntent.getBroadcast(
-                context, key.hashCode(),
+                context, 0,
                 Intent(MmsDownloadReceiver.ACTION_DOWNLOAD_COMPLETE)
-                    .setPackage(context.packageName)
+                    .setComponent(ComponentName(context, MmsDownloadReceiver::class.java))
+                    .setData(Uri.parse("messages:download/${row.id}/${state.token}"))
                     .putExtra(EXTRA_MMS_URI, key)
-                    .putExtra(MmsDownloadReceiver.EXTRA_MMS_SUBSCRIPTION, row.subscriptionId)
-                    .setComponent(ComponentName(context, MmsDownloadReceiver::class.java)),
+                    .putExtra(EXTRA_TOKEN, state.token)
+                    .putExtra(MmsDownloadReceiver.EXTRA_MMS_SUBSCRIPTION, row.subscriptionId),
                 PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
             SmsSender.manager(context, row.subscriptionId).downloadMultimediaMessage(
                 context, location, destination, null, completion
             )
-            // The destination is named on this line because a provider row here is the
-            // difference between a download that works and one that fails with
-            // MMS_ERROR_IO_ERROR on every attempt, with nothing else to tell.
-            MmsTrace.i(
-                TAG,
-                "MMS download requested for $key from $location (attempt ${attempt.count})" +
-                    " into $destination"
-            )
-            true
-        } catch (t: Throwable) {
-            MmsTrace.w(TAG, "MMS download request failed for $key: ${t.message}")
-            attempt.count--
-            MmsStaging.release(context, name)
-            false
+            MmsTrace.i(TAG, "MMS download requested for $key from $location (attempt ${state.count}) into $destination")
+        } catch (e: Exception) {
+            MmsTrace.w(TAG, "MMS download request failed for $key", e)
+            MmsStaging.release(context, fileName)
+            failed(context, row.id, state, MmsRetry.AUTO_RETRY)
         }
     }
 
-    /**
-     * Applies the result the platform reported for a finished download. A
-     * transient failure is retried while the attempt budget lasts; a message the
-     * carrier has discarded is forgotten so it stops being reconsidered.
-     */
-    fun onComplete(
-        context: Context,
-        uri: String?,
-        resultCode: Int,
-        httpStatus: Int = 0,
-        subscriptionId: Int = -1,
-    ) {
-        val key = uri ?: return
-        val rowId = key.substringAfterLast('/').toLongOrNull() ?: -1L
-        // The result code alone cannot separate "the network was down" from "the
-        // carrier has thrown this message away": a discarded message reports 404,
-        // and retrying it forever re-requests a URL that will never exist.
-        if (resultCode != android.app.Activity.RESULT_OK) {
-            MmsTrace.w(
-                TAG,
-                "MMS $key download result code $resultCode, http status $httpStatus " +
-                    "-> ${MmsRetry.classify(resultCode, httpStatus)}"
-            )
-        }
-        MmsFacade.diagnostics.downloadCompleted(rowId, resultCode, httpStatus)
-        val outcome = MmsRetry.classify(resultCode, httpStatus)
-        if (outcome == MmsRetry.SUCCEEDED) {
-            attempts.remove(key)
-            if (rowId > 0 && !storeRetrieved(context, rowId, subscriptionId)) {
-                // Success with nothing readable behind it: leave the announcement
-                // in place so it is requested again rather than lost.
-                MmsTrace.w(TAG, "MMS $key downloaded but not stored; will be requested again")
-            } else if (rowId > 0) {
-                MmsStaging.release(context, MmsStaging.nameFor(rowId))
-            }
-            return
-        }
-        if (outcome == MmsRetry.NO_RETRY) {
-            MmsTrace.w(TAG, "MMS $key permanently failed (code $resultCode), not retrying")
-            attempts.remove(key)
-            // The row stays for the sweep, but nothing will ask the platform to
-            // write here again, so the grant would outlive the transfer.
-            if (rowId > 0) MmsStaging.release(context, MmsStaging.nameFor(rowId))
-            return
-        }
-        val attempt = attempts[key] ?: return
-        if (outcome == MmsRetry.AUTO_RETRY) {
-            val delay = MmsRetry.delayFor(attempt.count)
-            MmsTrace.i(TAG, "MMS $key failed (code $resultCode), retrying in ${delay}ms")
-            val id = key.substringAfterLast('/').toLongOrNull() ?: return
-            scheduleRetry(
-                context,
-                MmsSupport.PendingDownload(id, attempt.location, attempt.subscriptionId),
-                delay,
-            )
+    private fun failed(context: Context, id: Long, state: Attempt, outcome: Int) {
+        val key = MmsSupport.messageContentUri(id)
+        if (outcome == MmsRetry.AUTO_RETRY && state.count < MmsRetry.MAX_AUTO_ATTEMPTS) {
+            val delay = MmsRetry.delayFor(state.count)
+            val next = state.copy(phase = Phase.Backoff, due = System.currentTimeMillis() + delay)
+            save(context, id, next)
+            schedule(context, id, next)
+            MmsTrace.w(TAG, "MMS $key failed (code $outcome), retrying in ${delay}ms")
         } else {
-            // Manual retry: the user has to decide, so keep the row eligible but
-            // stop the automatic loop.
-            MmsTrace.w(TAG, "MMS $key needs manual retry (code $resultCode)")
-            attempts.remove(key)
-            if (rowId > 0) MmsStaging.release(context, MmsStaging.nameFor(rowId))
+            save(context, id, state.copy(phase = Phase.Manual, due = 0))
+            MmsTrace.w(TAG, "MMS $key needs manual retry (code $outcome)")
         }
     }
 
-    private fun scheduleRetry(
-        context: Context,
-        row: MmsSupport.PendingDownload,
-        delayMs: Long
-    ) {
-        val app = context.applicationContext
-        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-            runCatching { request(app, row) }
-                .onFailure { MmsTrace.w(TAG, "scheduled retry failed: ${it.message}") }
-        }, delayMs)
+    @Synchronized
+    fun onComplete(context: Context, uri: String?, resultCode: Int, httpStatus: Int, subscriptionId: Int,
+                   token: String?) {
+        val id = uri?.substringAfterLast('/')?.toLongOrNull()?.takeIf { it > 0 } ?: return
+        val current = attempt(context, id)
+        if (token != null && (token != current?.token || current.phase != Phase.InFlight)) return
+        val fileName = name(id, token)
+        if (token == null && current != null) {
+            MmsStaging.release(context, fileName)
+            return
+        }
+        val row = MmsProviderReader(context.contentResolver).pendingDownloads().find { it.id == id }
+        if (row == null) {
+            MmsStaging.release(context, fileName)
+            forget(context, id)
+            return
+        }
+        val state = current ?: Attempt(1, UUID.randomUUID().toString(), Phase.InFlight, 0L)
+        MmsFacade.diagnostics.downloadCompleted(id, resultCode, httpStatus)
+        val transport = MmsRetry.classify(resultCode, httpStatus)
+        val outcome = if (transport == MmsRetry.SUCCEEDED) {
+            try {
+                retrieve(context, id, row.subscriptionId.takeIf { it >= 0 } ?: subscriptionId, fileName)
+            } catch (e: Exception) {
+                MmsTrace.w(TAG, "MMS $id download could not be stored", e)
+                MmsRetry.AUTO_RETRY
+            }
+        } else transport
+        MmsStaging.release(context, fileName)
+        if (outcome == MmsRetry.SUCCEEDED) {
+            forget(context, id)
+        } else if (outcome == MmsRetry.NO_RETRY && (transport == MmsRetry.SUCCEEDED ||
+                (resultCode == android.telephony.SmsManager.MMS_ERROR_HTTP_FAILURE && httpStatus in setOf(404, 410)))) {
+            clearAnnouncement(context, id, state)
+        } else {
+            failed(context, id, state, outcome)
+        }
+    }
+
+    private fun schedule(context: Context, id: Long, state: Attempt) {
+        val work = OneTimeWorkRequestBuilder<MmsDownloadRetryWorker>()
+            .setInputData(workDataOf("row" to id))
+            .setInitialDelay((state.due - System.currentTimeMillis()).coerceAtLeast(0), TimeUnit.MILLISECONDS)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            "mms-download-$id-${state.token}-${state.phase}", ExistingWorkPolicy.KEEP, work
+        )
+    }
+
+    @Synchronized
+    fun resume(context: Context, id: Long) {
+        val row = MmsProviderReader(context.contentResolver).pendingDownloads().find { it.id == id }
+        if (row == null) forget(context, id)
+        else request(context, row)
+    }
+}
+
+class MmsDownloadRetryWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
+    override fun doWork(): Result = try {
+        MmsDownloader.resume(applicationContext, inputData.getLong("row", -1))
+        Result.success()
+    } catch (e: Exception) {
+        MmsTrace.w("MmsDownload", "Could not check pending MMS download", e)
+        Result.retry()
     }
 }

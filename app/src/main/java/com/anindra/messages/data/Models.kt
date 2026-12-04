@@ -18,7 +18,8 @@ data class Conversation(
     val deletedReason: String = TrashReason.MANUAL,
     /** Set once a conversation has more than one recipient; blank otherwise. */
     val groupTitle: String = "",
-    val recipientCount: Int = 1
+    val recipientCount: Int = 1,
+    val preferredReplySim: Int = -1
 )
 
 data class Message(
@@ -38,8 +39,16 @@ data class Message(
     /** Who sent it. Blank means the conversation's own address. */
     val address: String = "",
     val recipientSends: List<RecipientSend> = emptyList(),
-    val smsError: Int = 0
+    val smsError: Int = 0,
+    val imagePartIds: List<Long> = emptyList()
 ) {
+    val photoUris: List<String> get() = when {
+        mediaType != "image" -> emptyList()
+        imagePartIds.isNotEmpty() -> imagePartIds.map { "content://mms/part/$it" }
+        mediaUri.isNotBlank() -> listOf(mediaUri)
+        else -> emptyList()
+    }
+
     val hasGroupSendResults: Boolean get() = recipientSends.any { !it.direct }
 
     fun forRetry(chosenSim: Int?): Message = if (chosenSim == null) this else copy(subId = chosenSim)

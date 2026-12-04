@@ -74,3 +74,7 @@ This project is licensed under the GNU General Public License v3.0 - see the [LI
 ## Contributing
 
 See [docs/Developer.md](docs/Developer.md) for development setup instructions.
+
+## Credits
+
+[Fossify Messages](https://github.com/FossifyOrg/Messages/tree/314d2322498ecb1c0c3b7223b8aa61901a251a80) also inspired the SMS segment counter, message-specific notification deletion, SIM-aware replies, and support for multiple incoming pictures.

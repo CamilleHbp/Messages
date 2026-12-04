@@ -3,9 +3,10 @@ package com.anindra.messages.sms
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.RemoteInput
 import com.anindra.messages.MessagesApplication
+import com.anindra.messages.data.SimCards
+import com.anindra.messages.data.SimSelection
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -29,17 +30,15 @@ class QuickReplyReceiver : BroadcastReceiver() {
                 val repo = app.repository
 
                 val targetId = NotificationHelper.conversationId(intent)
-                val convoId = if (targetId != null) {
-                    repo.conversationByIdSuspend(targetId)?.id ?: return@launch
-                } else {
-                    repo.conversationIdForAddress(address) ?: repo.getOrCreateConversationBlocking(address)
-                }
-                val subId = repo.settings.simSubscriptionId
+                val convoId = targetId ?: repo.conversationIdForAddress(address) ?: repo.getOrCreateConversationBlocking(address)
+                val conversation = repo.conversationByIdSuspend(convoId) ?: return@launch
+                val subId = SimSelection.reply(conversation.preferredReplySim,
+                    intent.getIntExtra(EXTRA_SUBSCRIPTION_ID, -1), repo.settings.simSubscriptionId, SimCards.knownActive(context))
                 val message = repo.sendText(convoId, replyText, subId)
 
                 if (message != null) {
                     try {
-                        NotificationManagerCompat.from(context).cancel(notificationId)
+                        NotificationHelper.dismissIfCurrent(context, notificationId, intent.getLongExtra(NotificationHelper.EXTRA_MESSAGE_ID, 0))
                     } catch (_: SecurityException) {
                     }
                     SmsSender.sendDirect(context, repo, message, address)
@@ -57,6 +56,7 @@ class QuickReplyReceiver : BroadcastReceiver() {
     }
 
     companion object {
+        const val EXTRA_SUBSCRIPTION_ID = "notification_subscription_id"
         const val ACTION_REPLY = "com.anindra.messages.QUICK_REPLY"
         const val EXTRA_ADDRESS = "address"
         const val EXTRA_FROM = "from"

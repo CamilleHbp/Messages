@@ -123,4 +123,6 @@
     <string name="sms_unknown_recovery">Nicht gesendet. Prüfe die Nummer und den Mobilfunkempfang und versuche es erneut.</string>
     <string name="message_awaiting_delivery">Zustellbericht ausstehend</string>
     <string name="mms_no_eligible_recipients">Kein nicht blockierter Empfänger kann dieses Bild empfangen.</string>
+    <string name="sms_segment_count">SMS-Teile · %1$d</string>
+    <string name="mms_download_waiting">Der MMS-Download muss erneut versucht werden.</string>
 </resources>

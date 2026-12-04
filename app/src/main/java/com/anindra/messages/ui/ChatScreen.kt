@@ -100,6 +100,7 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -149,6 +150,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import com.anindra.messages.sms.SmsSender
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -440,15 +442,19 @@ internal fun ChatBubble(
                 if (msg.mediaType == "image" && msg.mediaUri.isNotBlank()) {
                     Column(
                         horizontalAlignment = if (msg.isMe) Alignment.End else Alignment.Start,
-                        modifier = Modifier.combinedClickable(
-                            // A tap on an image opens the full-screen preview;
-                            // `onTap` alone only toggled link reveal, which an
-                            // image has none of, so the tap did nothing visible.
-                            onClick = { onImageTap(msg.mediaUri) },
-                            onLongClick = { onLongPress() }
-                        )
                     ) {
-                        ImageBubble(uri = msg.mediaUri, isMe = msg.isMe)
+                        val photos = msg.photoUris
+                        photos.forEachIndexed { index, uri ->
+                            ImageBubble(
+                                uri = uri, isMe = msg.isMe,
+                                description = if (photos.size == 1) stringResource(R.string.access_photo)
+                                    else stringResource(R.string.photo_position, index + 1, photos.size),
+                                modifier = Modifier.combinedClickable(
+                                    onClick = { onImageTap(uri) },
+                                    onLongClick = { onLongPress() }
+                                )
+                            )
+                        }
                         if (msg.body.isNotBlank()) {
                             Surface(
                                 color = if (isSelected) cs.selectedBubble else if (msg.isMe) cs.outgoingBubble else cs.incomingBubble,
@@ -802,6 +808,8 @@ fun ChatScreen(
 
     var detailsMessage by remember { mutableStateOf<Message?>(null) }
     var previewImageUri by remember { mutableStateOf<String?>(null) }
+    var previewMessageId by remember { mutableLongStateOf(0L) }
+    var forwardingPhoto by remember { mutableStateOf<String?>(null) }
 
     val pending = vm.pendingSend(conversationId)
     val sendCountdown = vm.sendCountdowns[conversationId] ?: 0
@@ -853,9 +861,15 @@ fun ChatScreen(
         }
     }
 
+    LaunchedEffect(conversationId, convo?.preferredReplySim, sims) {
+        val preferred = convo?.preferredReplySim ?: -1
+        if (savedComposition == null && sims.any { it.subscriptionId == preferred }) currentSimId = preferred
+    }
+
     fun cycleSim() {
         val next = SimSwitcher.next(currentSimId, sims) ?: return
         currentSimId = next.subscriptionId
+        vm.setPreferredReplySim(conversationId, next.subscriptionId)
         vm.settings.simSubscriptionId = next.subscriptionId
         val carrier = next.carrierName?.ifBlank { null }
         val label = if (carrier != null) String.format("%s · SIM %s", carrier, next.slotIndex + 1) else String.format(context.getString(R.string.settings_sim_label), next.slotIndex + 1)
@@ -993,6 +1007,7 @@ fun ChatScreen(
             Toast.makeText(context, context.getString(R.string.settings_forwarding_subtitle), Toast.LENGTH_SHORT).show()
             return
         }
+        forwardingPhoto = null
         forwardingMessageIds = ids
         showForwardPicker = true
     }
@@ -1280,7 +1295,7 @@ fun ChatScreen(
                         ?.takeIf { it.body.isNotBlank() }
                         ?.let { m -> { startTextSelection(m.id) } },
                     onSaveImage = messages.firstOrNull { it.id in selectedMessageIds }
-                        ?.takeIf { it.mediaUri.isNotBlank() }
+                        ?.takeIf { it.photoUris.size == 1 }
                         ?.let { m -> { saveMessageImage(m.id) } },
                     onClose = { clearSelection() },
                     onCopy = { copySelection() },
@@ -1328,6 +1343,7 @@ fun ChatScreen(
                     cancelDelayedSend()
                     currentSimId = simId
                     saveComposerDraft()
+                    vm.setPreferredReplySim(conversationId, simId)
                     vm.settings.simSubscriptionId = simId
                     Toast.makeText(context, context.getString(R.string.chat_sending_via, label), Toast.LENGTH_SHORT).show()
                 },
@@ -1563,7 +1579,10 @@ fun ChatScreen(
                             // instead of marking the message.
                             onImageTap = { uri ->
                                 if (selectionActive) toggleSelection(msg.id)
-                                else previewImageUri = uri
+                                else {
+                                    previewMessageId = msg.id
+                                    previewImageUri = uri
+                                }
                             },
                             deliveryReports = deliveryReports,
                             highlightLinks = vm.settings.highlightLinks,
@@ -1758,7 +1777,16 @@ fun ChatScreen(
     }
 
     previewImageUri?.let { uri ->
-        ImagePreview(uri = uri, onDismiss = { previewImageUri = null })
+        ImagePreview(
+            uri = uri, onDismiss = { previewImageUri = null },
+            onSave = { vm.saveMessageImage(previewMessageId, uri) },
+            onForward = if (vm.settings.forwardingEnabled) ({
+                forwardingPhoto = uri
+                forwardingMessageIds = listOf(previewMessageId)
+                previewImageUri = null
+                showForwardPicker = true
+            }) else null
+        )
     }
 
     if (showForwardPicker) {
@@ -1769,7 +1797,7 @@ fun ChatScreen(
             conversations = vmConversations,
             onPick = { target ->
                 showForwardPicker = false
-                vm.forwardMessages(forwardingMessageIds, target) {
+                vm.forwardMessages(forwardingMessageIds, target, forwardingPhoto) {
                     Toast.makeText(context, context.getString(R.string.chat_forwarded), Toast.LENGTH_SHORT).show()
                 }
                 forwardingMessageIds = emptyList()
@@ -2639,7 +2667,12 @@ fun MessageRow(
                         onLongClick = { onLongPress() }
                     )
                 ) {
-                    ImageBubble(uri = msg.mediaUri, isMe = msg.isMe)
+                    val photos = msg.photoUris
+                    photos.forEachIndexed { index, uri ->
+                        ImageBubble(uri = uri, isMe = msg.isMe,
+                            description = if (photos.size == 1) stringResource(R.string.access_photo)
+                                else stringResource(R.string.photo_position, index + 1, photos.size))
+                    }
                     if (msg.body.isNotBlank()) {
                         Surface(
                             color = if (isSelected) cs.selectedBubble else if (msg.isMe) cs.outgoingBubble else cs.incomingBubble,
@@ -2725,7 +2758,9 @@ fun MessageRow(
 internal fun ImagePreview(
     uri: String,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onSave: (() -> Unit)? = null,
+    onForward: (() -> Unit)? = null
 ) {
     BackHandler(onBack = onDismiss)
     Box(
@@ -2750,6 +2785,15 @@ internal fun ImagePreview(
             contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize().padding(8.dp)
         )
+        if (onSave != null || onForward != null) {
+            Row(
+                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (onSave != null) FilledTonalButton(onClick = onSave) { Text(stringResource(R.string.chat_save_image)) }
+                if (onForward != null) FilledTonalButton(onClick = onForward) { Text(stringResource(R.string.chat_forward)) }
+            }
+        }
         // The backdrop clickable lives on the Box above, which is declared
         // before this button and therefore hit-tests first.
         Box(
@@ -2782,12 +2826,13 @@ internal fun ImagePreview(
 }
 
 @Composable
-internal fun ImageBubble(uri: String, isMe: Boolean) {
+internal fun ImageBubble(uri: String, isMe: Boolean, modifier: Modifier = Modifier,
+    description: String = stringResource(R.string.access_photo)) {
     coil3.compose.AsyncImage(
         model = uri,
-        contentDescription = stringResource(R.string.access_photo),
+        contentDescription = description,
         contentScale = ContentScale.Crop,
-        modifier = Modifier
+        modifier = modifier
             .widthIn(max = 260.dp)
             .heightIn(max = 300.dp)
             .clip(RoundedCornerShape(16.dp))
@@ -2838,6 +2883,12 @@ internal fun InputBar(
     needsReview: Boolean = false,
     onCancelSend: () -> Unit = {}
 ) {
+    val context = LocalContext.current
+    val segments = remember(context, draft, currentSimId, hasAttachments) {
+        multipartCount(draft, hasAttachments) { text ->
+            SmsSender.manager(context, currentSimId).divideMessage(text).size
+        }
+    }
     val isPending = sendCountdown > 0
     Row(
         modifier = Modifier.fillMaxWidth().imePadding().padding(horizontal = 12.dp, vertical = 8.dp),
@@ -2852,6 +2903,9 @@ internal fun InputBar(
                 value = draft,
                 onValueChange = onDraftChange,
                 placeholder = { Text(placeholder) },
+                supportingText = segments?.let { count ->
+                    { Text(stringResource(R.string.sms_segment_count, count)) }
+                },
                 leadingIcon = {
                     IconButton(onClick = onAttach, enabled = !isPending) {
                         Icon(
