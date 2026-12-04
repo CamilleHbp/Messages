@@ -67,12 +67,10 @@ Mbox/Forward/Delete/Cancel range above 0x88 parses to null.
 Only these are built outbound. Anything else composes to `null`.
 
 **Header order.** `Message-Type`, `Transaction-Id` and `MMS-Version` open the
-header block in that order (§8.1.4), then every other field follows in
-ascending field-code order. The order matters to a strict MMSC, which rejects
-the ascending form outright: `From` (0x89) would otherwise arrive before the
-Message-Type (0x8C) it belongs to. `Transaction-Id` is absent on a report PDU
-and is simply skipped. `X-Mms-Content-Type` must be the **last** header:
-receivers — including the production reference parser — stop reading headers at
+header block in that order (§8.1.4) when present. For submissions, the date and
+addresses follow, then the subject, class, expiry, priority, and report flags.
+The provider keeps the calculated message size locally. The multipart
+content type closes the header block. Receivers stop reading headers at
 it, so a Content-Type emitted first turns every remaining mandatory header into
 body bytes.
 
@@ -99,6 +97,7 @@ no address:   0x89 <value-length 0x01> <0x81>
 with address: 0x89 <value-length> <0x80> <encoded-string-value>
 ```
 `0x81` is INSERT-ADDRESS-TOKEN and `0x80` is ADDRESS-PRESENT-TOKEN. The
+phone sender on a submission carries the same `/TYPE=PLMN` suffix as a phone recipient. The
 no-address form is the single octet `0x81` — not a token string.
 
 **To / Cc / Bcc (0x97 / 0x82 / 0x81)** — repeating. Each occurrence is its own

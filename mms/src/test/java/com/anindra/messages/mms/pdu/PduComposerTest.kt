@@ -315,12 +315,12 @@ class PduComposerTest {
             hexOf(
                 // 0x8C Message-Type, then 0x98 Transaction-Id, then 0x8D
                 // version 1.2, per the leading-three rule. 0x89 From with an
-                // address: 0x80 token, then the encoded value. 0x97 To carries
+                // address: 0x80 token, then its qualified value. 0x97 To carries
                 // the /TYPE=PLMN qualifier, so its encoded value is 24 octets.
                 "8C 80" +
                     "98 54 2D 33 00" +
                     "8D 92" +
-                    "89 10 80 0E EA 2B 31 35 35 35 31 32 33 30 30 30 30 00" +
+                    "89 1A 80 18 EA 2B 31 35 35 35 31 32 33 30 30 30 30 2F 54 59 50 45 3D 50 4C 4D 4E 00" +
                     "97 18 EA 2B 31 35 35 35 39 39 39 38 38 38 38 2F 54 59 50 45 3D 50 4C 4D 4E 00" +
                     // 0x84 closes the header block: 0xB3 multipart/related,
                     // 0x8A start, 0x89 type — the last header before the body,

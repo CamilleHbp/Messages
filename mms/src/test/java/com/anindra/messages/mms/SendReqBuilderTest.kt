@@ -216,6 +216,6 @@ class SendReqBuilderTest {
 
     private val Smil = "<smil xmlns=\"http://www.w3.org/2001/SMIL20/Language\">" +
         "<head><layout/></head><body><par dur=\"8000ms\">" +
-        "<img src=\"image\"/><text src=\"text\"/>" +
+        "<img src=\"image.jpg\"/><text src=\"text.txt\"/>" +
         "</par></body></smil>"
 }

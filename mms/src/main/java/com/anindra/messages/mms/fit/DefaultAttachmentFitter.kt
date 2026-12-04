@@ -11,9 +11,8 @@ import java.io.InputStream
 /**
  * Routes an attachment to the fitter that can handle its type.
  *
- * An image goes through decode-and-re-encode because that is the only way to get
- * both dimensions and byte count under the carrier's limits. Everything else is
- * passed through, bounded by the budget.
+ * The image fitter checks dimensions, format and byte count. Other attachments
+ * pass through under the byte budget.
  */
 class DefaultAttachmentFitter(
     private val images: AttachmentFitter = ImageAttachmentFitter(),

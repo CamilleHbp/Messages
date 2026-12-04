@@ -67,6 +67,10 @@ F-Droid builds the app from source and signs it with the F-Droid project key.
 - **Database**: SQLite with Flow-based reactive queries
 - **Architecture**: Single-Activity, manual `navRoute` state (no Navigation-Compose)
 
+## Credits
+
+Picture MMS submission follows [Fossify Messages](https://github.com/FossifyOrg/Messages) and its [mmslib 1.0.1](https://github.com/FossifyOrg/MmsLib/tree/ebfbb30d616631eca86f9cd257f627bdb636c1c2). The Kotlin implementation adapts the send-request header order, phone-address encoding, and multipart attachment naming from the [Apache-2.0-licensed work](app/src/main/assets/licenses/Fossify-mmslib.txt) of Jacob Klinker and the mmslib contributors. The app lets the carrier supply the sender from the selected SIM, following [Anindra’s upstream MMS compatibility fix](https://github.com/an1ndra/Messages/commit/215171e5065f2c252101515943adad6ffdbb9e68).
+
 ## License
 
 This project is licensed under the GNU General Public License v3.0 - see the [LICENSE](LICENSE) file for details.
