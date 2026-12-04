@@ -58,7 +58,7 @@ private fun Context.editContact(card: ContactCard) {
 }
 
 @Composable
-internal fun RichAttachment(part: RichPart) {
+internal fun RichAttachment(part: RichPart, allowContactInsert: Boolean = true) {
     val context = LocalContext.current
     val uri = remember(part) { Uri.parse(part.uri) }
     if (part.kind == RichPart.CARD) {
@@ -84,7 +84,7 @@ internal fun RichAttachment(part: RichPart) {
             cards.orEmpty().forEach { card ->
                 Text(card.name, style = MaterialTheme.typography.titleMedium)
                 card.phones.forEach { Text(it) }
-                TextButton(onClick = { context.editContact(card) }) { Text(stringResource(R.string.card_add)) }
+                if (allowContactInsert) TextButton(onClick = { context.editContact(card) }) { Text(stringResource(R.string.card_add)) }
             }
         }
     } else {

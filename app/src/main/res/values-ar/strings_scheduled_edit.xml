@@ -1,0 +1,5 @@
+<resources>
+    <string name="scheduled_edit_message">تعديل الرسالة المجدولة</string>
+    <string name="scheduled_add_photos">إضافة صور</string>
+    <string name="scheduled_changed">تغيّر الموعد. أعد فتح الرسالة لتعديل أحدث نسخة.</string>
+</resources>

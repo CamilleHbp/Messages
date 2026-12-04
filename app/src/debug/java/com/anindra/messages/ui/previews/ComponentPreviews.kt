@@ -630,3 +630,16 @@ private fun SkeletonRowsPreview() {
         }
     }
 }
+
+@PreviewLightDark
+@Preview(name = "Notification preview picker", showBackground = true, widthDp = 380)
+@Composable
+private fun NotificationPreviewPickerPreview() {
+    Stage {
+        com.anindra.messages.ui.NotificationPreviewDialog(
+            selected = com.anindra.messages.data.NotificationPreview.SENDER,
+            onChange = {},
+            onDismiss = {}
+        )
+    }
+}

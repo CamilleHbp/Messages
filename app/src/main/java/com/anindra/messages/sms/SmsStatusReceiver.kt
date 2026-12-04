@@ -106,7 +106,7 @@ class SmsStatusReceiver : BroadcastReceiver() {
             val reason = when (error) {
                 android.telephony.SmsManager.RESULT_ERROR_NO_SERVICE -> "no_service"
                 android.telephony.SmsManager.RESULT_ERROR_RADIO_OFF -> "radio_off"
-                else -> ""
+                else -> error?.toString().orEmpty()
             }
             repo.recordSmsResult(messageId, recipient, intent.getIntExtra("attempt", 0),
                 intent.getIntExtra("part", -1), intent.getIntExtra("count", 0), error, reason, report)

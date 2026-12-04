@@ -1,0 +1,5 @@
+<resources>
+    <string name="scheduled_edit_message">Edit scheduled message</string>
+    <string name="scheduled_add_photos">Add photos</string>
+    <string name="scheduled_changed">This schedule changed. Reopen it to edit the latest version.</string>
+</resources>

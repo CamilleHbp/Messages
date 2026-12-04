@@ -44,7 +44,8 @@ internal object MmsSender {
         addresses: List<String>,
         media: List<Uri>,
         caption: String,
-        subscriptionId: Int
+        subscriptionId: Int,
+        smallerPhotos: Boolean = false
     ): SendOutcome {
         val app = context.applicationContext
         val maxSize = MmsFacade.profiles(app).of(subscriptionId).maxMessageSize()
@@ -74,8 +75,8 @@ internal object MmsSender {
             }
         }
         val outcome = kotlinx.coroutines.runBlocking {
-            MmsFacade.of(app, ChainedDiagnostics(MmsFacade.diagnostics, Recorder(app, messageId))).send(
-                OutgoingMessage(addresses, caption, attachments, subscriptionId)
+            MmsFacade.of(app, ChainedDiagnostics(MmsFacade.diagnostics, Recorder(app, messageId, smallerPhotos))).send(
+                OutgoingMessage(addresses, caption, attachments, subscriptionId, smallerPhotos)
             )
         }
         when (outcome) {
@@ -155,7 +156,8 @@ internal object MmsSender {
     /** Links the outbox row to the app message just before the PDU is handed over. */
     private class Recorder(
         private val context: Context,
-        private val messageId: Long
+        private val messageId: Long,
+        private val smallerPhotos: Boolean
     ) : MmsDiagnostics {
 
         override fun sendStarted(transportId: String, subscriptionId: Int, messageUri: String?) {
@@ -168,7 +170,7 @@ internal object MmsSender {
                     repository.linkMmsRow(messageId, rowId)
                     // The picker's URI is dead after the app is closed; show the
                     // provider's copy of the picture instead.
-                    repository.adoptProviderImage(messageId, rowId)
+                    if (!smallerPhotos) repository.adoptProviderImage(messageId, rowId)
                 }.onFailure { Log.w(TAG, "could not link message $messageId: ${it.message}") }
             }
             val transactionId = MmsPendingSends.transactionIdOf(context, row)

@@ -1,0 +1,5 @@
+<resources>
+    <string name="scheduled_edit_message">예약 메시지 수정</string>
+    <string name="scheduled_add_photos">사진 추가</string>
+    <string name="scheduled_changed">예약이 변경되었습니다. 다시 열어 최신 내용을 수정하세요.</string>
+</resources>

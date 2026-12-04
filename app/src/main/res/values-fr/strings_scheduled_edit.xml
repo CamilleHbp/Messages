@@ -1,0 +1,5 @@
+<resources>
+    <string name="scheduled_edit_message">Modifier le message programmé</string>
+    <string name="scheduled_add_photos">Ajouter des photos</string>
+    <string name="scheduled_changed">La programmation a changé. Rouvrez le message pour modifier sa dernière version.</string>
+</resources>

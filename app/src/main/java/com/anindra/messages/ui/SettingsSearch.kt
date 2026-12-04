@@ -88,6 +88,7 @@ object SettingsSearch {
         card(Route.ADVANCED, 10,
             R.string.settings_send_sound_title,
             R.string.settings_receive_sound_title,
+            R.string.notification_preview_title,
             R.string.settings_notif_action_reply_title,
             R.string.settings_notif_action_mark_read_title,
             R.string.settings_notif_action_delete_title)

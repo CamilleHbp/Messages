@@ -105,7 +105,7 @@ internal fun ScheduledTraySheet(messages: List<ScheduledMessage>, onManage: (Sch
 }
 
 @Composable
-internal fun ScheduledMessageActions(message: ScheduledMessage, onReschedule: () -> Unit, onSendNow: ((ScheduledSendResult) -> Unit) -> Unit, onCancel: () -> Unit, onDismiss: () -> Unit) {
+internal fun ScheduledMessageActions(message: ScheduledMessage, onEdit: () -> Unit, onReschedule: () -> Unit, onSendNow: ((ScheduledSendResult) -> Unit) -> Unit, onCancel: () -> Unit, onDismiss: () -> Unit) {
     var confirmingCancel by remember(message.id) { mutableStateOf(false) }
     var sending by remember(message.id) { mutableStateOf(false) }
     var result by remember(message.id) { mutableStateOf<ScheduledSendResult?>(null) }
@@ -135,6 +135,7 @@ internal fun ScheduledMessageActions(message: ScheduledMessage, onReschedule: ()
                 }
                 if (!confirmingCancel && result != ScheduledSendResult.NoLongerScheduled) {
                     Spacer(Modifier.height(16.dp))
+                    TextButton(enabled = !sending, onClick = onEdit, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.scheduled_edit_message)) }
                     TextButton(enabled = !sending, onClick = onReschedule, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.settings_scheduled_reschedule)) }
                     TextButton(enabled = !sending, onClick = {
                         sending = true

@@ -79,6 +79,7 @@ import com.anindra.messages.data.MmsSupport
 import com.anindra.messages.data.TrashedMessage
 import com.anindra.messages.data.Message
 import com.anindra.messages.data.Repository
+import com.anindra.messages.data.NotificationPreview
 import com.anindra.messages.sms.NotificationHelper
 import com.anindra.messages.data.ForwardPlan
 import com.anindra.messages.sms.SmsSender
@@ -403,9 +404,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Applies FLAG_SECURE immediately so privacy mode toggles without restart. */
     fun setPrivacyMode(activity: Activity, enabled: Boolean) {
         settings.privacyModeEnabled = enabled
+        NotificationHelper.dismissExposedPreviews(activity, settings.notificationPreview)
         val window = activity.window
         if (enabled) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
+    fun setNotificationPreview(preview: NotificationPreview) {
+        settings.notificationPreview = preview
+        NotificationHelper.dismissExposedPreviews(getApplication<Application>(), settings.notificationPreview)
     }
 
     fun setReactions(messageId: Long, reactions: Map<String, Int>) =
@@ -638,8 +645,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private suspend fun handOffMedia(convo: Conversation, stored: Message) {
-        SmsSender.sendStoredMms(getApplication(), repo, stored, stored.outgoingMediaUris.map(Uri::parse), convo.address)
+    private suspend fun handOffMedia(convo: Conversation, stored: Message, smallerPhotos: Boolean = false) {
+        SmsSender.sendStoredMms(getApplication(), repo, stored, stored.outgoingMediaUris.map(Uri::parse), convo.address, smallerPhotos)
     }
 
     /** Saves a message attachment (e.g. an MMS picture) to the gallery (#235).
@@ -684,11 +691,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun retryMessage(messageId: Long, selectedSim: Int? = null) {
+    fun retryMessage(messageId: Long, selectedSim: Int? = null, smallerPhotos: Boolean = false) {
         scope.launch {
             val msg = repo.messageByIdSuspend(messageId) ?: return@launch
             val convo = repo.conversationByIdSuspend(msg.conversationId) ?: return@launch
             if (!isPhoneNumber(convo.address)) return@launch
+            if (smallerPhotos && !msg.canRetrySmallerPhotos) return@launch
             val retry = msg.forRetry(selectedSim)
             if (retry.mediaType == "text" && retry.transport == MmsSupport.TRANSPORT_MMS) {
                 if (repo.claimFailedSend(messageId, retry.subId)) SmsSender.sendGroupMms(getApplication(), repo, retry)
@@ -699,7 +707,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             if (retry.mediaType == "image" || retry.mediaType == "contact") {
-                if (repo.claimFailedSend(messageId, retry.subId)) handOffMedia(convo, retry)
+                if (repo.claimFailedSend(messageId, retry.subId)) handOffMedia(convo, retry, smallerPhotos)
             } else {
                 val address = retry.recipientSends.singleOrNull()?.address ?: convo.address
                 SmsSender.sendDirect(getApplication(), repo, retry, address, retry = true)
@@ -1001,6 +1009,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    internal suspend fun scheduledThumbnail(row: com.anindra.messages.data.ScheduledMessage, position: Int) =
+        repo.scheduledThumbnail(row, position)
+
+    internal suspend fun saveScheduledEdit(row: com.anindra.messages.data.ScheduledMessage, edit: com.anindra.messages.data.ScheduledEdit) =
+        repo.editScheduledMessage(row, edit) { updated ->
+            com.anindra.messages.sms.ScheduledMessageSender.schedule(getApplication(), updated.id, updated.timestamp)
+        }
+
     fun rescheduleMessage(id: Long, timestamp: Long, onResult: (Boolean) -> Unit = {}) {
         scope.launch(Dispatchers.IO) {
             val ok = runCatching {
@@ -1086,6 +1102,7 @@ class MainActivity : FragmentActivity() {
     private var pendingNotificationConversationId by androidx.compose.runtime.mutableStateOf<Long?>(null)
     private var pendingOpenAddress by androidx.compose.runtime.mutableStateOf<String?>(null)
     private var pendingShareBody by androidx.compose.runtime.mutableStateOf("")
+    private var contactShareJob: kotlinx.coroutines.Job? = null
     private var pendingShareMedia by androidx.compose.runtime.mutableStateOf<List<Uri>>(emptyList())
 
     private var lastResumeTime = 0L
@@ -1095,6 +1112,7 @@ class MainActivity : FragmentActivity() {
         outState.putString("composer_route", navRoute.takeIf { it in setOf("chat", "new", "opening") } ?: "list")
         pendingNotificationConversationId?.let { outState.putLong("composer_notification_id", it) }
         outState.putString("composer_address", pendingOpenAddress)
+        outState.putBoolean("reading_contact_share", contactShareJob?.isActive == true)
         outState.putString("composer_share_body", pendingShareBody)
         outState.putStringArrayList("composer_share_media", ArrayList(pendingShareMedia.map(Uri::toString)))
     }
@@ -1146,7 +1164,7 @@ class MainActivity : FragmentActivity() {
                 this@MainActivity, pendingNotificationConversationId, it
             )
         }
-        if (savedInstanceState?.containsKey("composer_route") == true) {
+        if (savedInstanceState?.containsKey("composer_route") == true && !savedInstanceState.getBoolean("reading_contact_share")) {
             navRoute = savedInstanceState.getString("composer_route") ?: "list"
             pendingOpenAddress = savedInstanceState.getString("composer_address")
             pendingNotificationConversationId = savedInstanceState.getLong("composer_notification_id").takeIf { it > 0 }
@@ -1594,8 +1612,8 @@ onOpenAccessibility = { navRoute = "accessibility" },
                                         vm = vm,
                                         conversationId = chatId,
                                         searchQuery = chatSearchQuery,
-                                        initialDraft = pendingShareBody,
-                                        initialMedia = pendingShareMedia,
+                                        initialDraft = if (navRoute == "chat") pendingShareBody else "",
+                                        initialMedia = if (navRoute == "chat") pendingShareMedia else emptyList(),
                                         onBack = {
                                             pendingShareBody = ""
                                             pendingShareMedia = emptyList()
@@ -1815,9 +1833,8 @@ onOpenAccessibility = { navRoute = "accessibility" },
     }
 
     private fun applyPrivacyModeProbe(intent: Intent, vm: AppViewModel) {
-        if (intent.hasExtra("privacy_mode")) {
-            (application as com.anindra.messages.MessagesApplication).repository.settings.privacyModeEnabled =
-                intent.getBooleanExtra("privacy_mode", false)
+        if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0 && intent.hasExtra("privacy_mode")) {
+            vm.setPrivacyMode(this, intent.getBooleanExtra("privacy_mode", false))
         }
     }
 
@@ -1853,6 +1870,29 @@ onOpenAccessibility = { navRoute = "accessibility" },
      * first, so it opens the picker and carries the content to the chat.
      */
     private fun applyShareIntent(intent: Intent) {
+        contactShareJob?.cancel()
+        if (intent.action in setOf(Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE) &&
+            com.anindra.messages.data.RichPart.isCardMime(intent.type.orEmpty())) {
+            val streams = sharedUris(intent).distinct()
+            val caption = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty().takeUnless {
+                it.trimStart().startsWith("BEGIN:VCARD", ignoreCase = true)
+            }.orEmpty()
+            contactShareJob = lifecycleScope.launch {
+                val media = withContext(Dispatchers.IO) {
+                    com.anindra.messages.share.SharedContactCards.stage(this@MainActivity, streams)
+                }
+                if (media.isEmpty()) {
+                    Toast.makeText(this@MainActivity, R.string.card_unavailable, Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                pendingOpenAddress = null
+                pendingNotificationConversationId = null
+                navRoute = "new"
+                pendingShareBody = caption
+                pendingShareMedia = media
+            }
+            return
+        }
         recipientFromIntent(intent)?.let {
             pendingOpenAddress = it
             pendingNotificationConversationId = null
@@ -1913,7 +1953,13 @@ onOpenAccessibility = { navRoute = "accessibility" },
      * both are accepted, and the clip is honoured when there is no stream extra.
      */
     private fun sharedMediaFromIntent(intent: Intent): List<Uri>? {
-        val shared = when (intent.action) {
+        val shared = sharedUris(intent)
+        if (shared.isEmpty()) return null
+        return shared.distinct().mapNotNull { copyComposerAttachment(it) }
+    }
+
+    private fun sharedUris(intent: Intent): List<Uri> =
+        when (intent.action) {
             Intent.ACTION_SEND ->
                 @Suppress("DEPRECATION")
                 intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)?.let(::listOf)
@@ -1922,10 +1968,7 @@ onOpenAccessibility = { navRoute = "accessibility" },
                 intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
                     ?: intent.clipDataUris()
             else -> null
-        }?.filter { it.scheme == "content" || it.scheme == "file" }
-        if (shared.isNullOrEmpty()) return null
-        return shared.mapNotNull { copyComposerAttachment(it) }.distinct()
-    }
+        }.orEmpty().filter { it.scheme == "content" || it.scheme == "file" }
 
     @Suppress("DEPRECATION")
     private fun Intent.clipDataUris(): List<Uri> {

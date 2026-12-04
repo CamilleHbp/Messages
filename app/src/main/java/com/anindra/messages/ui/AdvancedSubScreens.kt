@@ -37,6 +37,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.anindra.messages.AppViewModel
 import com.anindra.messages.R
+import com.anindra.messages.data.NotificationPreview
 import com.anindra.messages.data.MmsVerdict
 import com.anindra.messages.data.SettingsStore
 import com.anindra.messages.data.SimMmsCheck
@@ -60,6 +61,7 @@ fun NotificationSettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
     var sendSound by remember(revision) { mutableStateOf(vm.settings.sendSoundEnabled) }
     var receiveSound by remember(revision) { mutableStateOf(vm.settings.receiveSoundEnabled) }
     var sound by remember(revision) { mutableStateOf(vm.settings.notificationSound) }
+    var previewDialog by remember { mutableStateOf(false) }
     var soundDialog by remember { mutableStateOf(false) }
     var actionReply by remember(revision) { mutableStateOf(vm.settings.notifActionReply) }
     var actionMarkRead by remember(revision) { mutableStateOf(vm.settings.notifActionMarkRead) }
@@ -117,15 +119,26 @@ fun NotificationSettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
                 onChecked = { actionMarkRead = it; vm.settings.notifActionMarkRead = it }
             )
             SettingsRow(
-                position = RowPosition.LAST,
+                position = RowPosition.MIDDLE,
                 title = stringResource(R.string.settings_notif_action_delete_title),
                 subtitle = stringResource(R.string.settings_notif_action_delete_subtitle),
                 checked = actionDelete,
                 onChecked = { actionDelete = it; vm.settings.notifActionDelete = it }
             )
+            SettingsRow(
+                position = RowPosition.LAST,
+                title = stringResource(R.string.notification_preview_title),
+                subtitle = stringResource(vm.settings.notificationPreview.label),
+                enabled = !vm.settings.privacyModeEnabled,
+                onClick = { previewDialog = true }
+            )
         }
 
         SettingsFooter(stringResource(R.string.settings_notif_footer))
+    }
+
+    if (previewDialog) {
+        NotificationPreviewDialog(vm.settings.notificationPreview, vm::setNotificationPreview) { previewDialog = false }
     }
 
     if (soundDialog) {
@@ -468,4 +481,38 @@ internal fun SettingsScaffold(
             Spacer(Modifier.height(SettingsLayout.GROUP_GAP))
         }
     }
+}
+
+internal val NotificationPreview.label: Int
+    get() = when (this) {
+        NotificationPreview.FULL -> R.string.notification_preview_full
+        NotificationPreview.SENDER -> R.string.notification_preview_sender
+        NotificationPreview.HIDDEN -> R.string.notification_preview_hidden
+    }
+
+@Composable
+internal fun NotificationPreviewDialog(
+    selected: NotificationPreview,
+    onChange: (NotificationPreview) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var choice by remember(selected) { mutableStateOf(selected) }
+    val previews = NotificationPreview.entries
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.notification_preview_title)) },
+        text = {
+            ImportRadioGroup(
+                options = previews.map { stringResource(it.label) to it.name },
+                selectedIndex = previews.indexOf(choice),
+                onSelect = { choice = previews[it] }
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onChange(choice); onDismiss() }) { Text(stringResource(R.string.common_ok)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
+        }
+    )
 }

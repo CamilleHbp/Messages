@@ -43,6 +43,7 @@ class SettingsStore(context: Context) {
         const val KEY_DELAY_SECONDS = "delay_seconds"
         const val KEY_HIGHLIGHT_LINKS = "highlight_links"
         const val KEY_HIDE_LINKS = "hide_links"
+        const val KEY_NOTIFICATION_PREVIEW = "notification_preview"
         const val KEY_PRIVACY_MODE = "privacy_mode"
         const val KEY_APP_LOCK = "app_lock_enabled"
         const val KEY_FIRST_IMPORT_DONE = "first_import_done"
@@ -263,6 +264,10 @@ class SettingsStore(context: Context) {
             editor.apply()
             _revision.value++
         }
+
+    var notificationPreview: NotificationPreview
+        get() = NotificationPreview.resolve(prefs.getString(KEY_NOTIFICATION_PREVIEW, null), privacyModeEnabled)
+        set(value) { prefs.edit().putString(KEY_NOTIFICATION_PREVIEW, value.name).apply(); _revision.value++ }
 
     var privacyModeEnabled: Boolean
         get() = prefs.getBoolean(KEY_PRIVACY_MODE, false)

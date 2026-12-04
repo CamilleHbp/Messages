@@ -1,5 +1,6 @@
 package com.anindra.messages.ui
 
+import com.anindra.messages.data.RichPart
 import com.anindra.messages.data.ReviewAvailability
 import com.anindra.messages.data.RecipientSend
 import com.anindra.messages.copyComposerAttachment
@@ -249,13 +250,16 @@ internal fun TextCopyDialog(
 }
 
 @Composable
-internal fun FailedSendActions(onRetry: () -> Unit, onChooseSim: (() -> Unit)?, statusLabel: Int = R.string.chat_status_not_sent, onSplit: (() -> Unit)? = null) {
+internal fun FailedSendActions(onRetry: () -> Unit, onChooseSim: (() -> Unit)?, statusLabel: Int = R.string.chat_status_not_sent, onSplit: (() -> Unit)? = null, onSmaller: (() -> Unit)? = null) {
     androidx.compose.foundation.layout.FlowRow(verticalArrangement = Arrangement.Center,
         itemVerticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(statusLabel), color = MaterialTheme.colorScheme.error,
             style = MaterialTheme.typography.labelSmall)
         TextButton(onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp)) {
             Text(stringResource(R.string.chat_retry))
+        }
+        if (onSmaller != null) TextButton(onClick = onSmaller, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text(stringResource(R.string.retry_smaller_photos))
         }
         if (onSplit != null) TextButton(onClick = onSplit, modifier = Modifier.heightIn(min = 48.dp)) {
             Text(stringResource(R.string.send_photos_separately))
@@ -305,6 +309,7 @@ internal fun GroupSendActions(rows: List<RecipientSend>, onRetry: () -> Unit, on
                 row.address in blocked -> stringResource(R.string.access_blocked)
                 row.failed && row.failureReason == "no_service" -> stringResource(R.string.group_no_service)
                 row.failed && row.failureReason == "radio_off" -> stringResource(R.string.group_radio_off)
+                row.failed && row.failureReason.toIntOrNull() != null -> stringResource(smsFailureLabel(row.failureReason.toInt()))
                 else -> stringResource(MessageDetails.label(states.getValue(row)))
             }
             val number = BidiText.ltr(formatPhoneNumber(row.address))
@@ -343,6 +348,7 @@ internal fun ChatBubble(
     onLongPress: () -> Unit = {},
     onRetry: () -> Unit = {},
     onSplit: (() -> Unit)? = null,
+    onSmaller: (() -> Unit)? = null,
     onChooseSim: (() -> Unit)? = null,
     onReact: (String) -> Unit = {},
     showReactionBar: Boolean = false,
@@ -554,7 +560,7 @@ internal fun ChatBubble(
             }
 
             if (!msg.hasGroupSendResults && msg.status == "failed" && msg.isMe) {
-                FailedSendActions(onRetry, onChooseSim, smsFailureLabel(msg), onSplit)
+                FailedSendActions(onRetry, onChooseSim, smsFailureLabel(msg), onSplit, onSmaller)
             } else if (showTime) {
                 // Google shows the type only on your own messages.
                 val statusText = if (msg.isMe) {
@@ -715,6 +721,7 @@ fun ChatScreen(
     }
     val chatRows = rememberChatRows(messages, emptyList(), conversationId)
     var managedSchedule by remember(conversationId) { mutableStateOf<com.anindra.messages.data.ScheduledMessage?>(null) }
+    var scheduleContent by rememberSaveable(conversationId) { mutableStateOf<com.anindra.messages.data.ScheduledMessage?>(null) }
     var editingSchedule by remember(conversationId) { mutableStateOf<com.anindra.messages.data.ScheduledMessage?>(null) }
     val sentIndexAt = rememberSentIndexAt(chatRows)
     val lastSentRow = remember(chatRows, sentIndexAt) { sentIndexAt.indexOfLast { it >= 0 } }
@@ -1454,9 +1461,11 @@ fun ChatScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         visibleMedia.forEachIndexed { index, uri ->
-                            Box(Modifier.size(72.dp)) {
-                                val card = com.anindra.messages.data.RichPart.isCardFile(uri.toString())
-                                if (card) Text(stringResource(R.string.mms_contact_card), modifier = Modifier.align(Alignment.BottomStart))
+                            val card = RichPart.isCardFile(uri.toString())
+                            Box(if (card) Modifier.widthIn(max = 280.dp).heightIn(max = 150.dp) else Modifier.size(72.dp)) {
+                                if (card) Column(Modifier.padding(end = 48.dp).verticalScroll(rememberScrollState())) {
+                                    RichAttachment(RichPart(RichPart.CARD, uri.toString()), allowContactInsert = false)
+                                }
                                 else coil3.compose.AsyncImage(
                                     model = uri,
                                     contentDescription = stringResource(R.string.photo_position, index + 1, visibleMedia.size),
@@ -1624,6 +1633,7 @@ fun ChatScreen(
                                 selectedMessageIds.size == 1 &&
                                 msg.id in selectedMessageIds,
                             onRetry = { vm.retryMessage(msg.id) },
+                            onSmaller = if (msg.canRetrySmallerPhotos) ({ vm.retryMessage(msg.id, smallerPhotos = true) }) else null,
                             onSplit = if (msg.smsError == com.anindra.messages.data.MmsSupport.PHOTOS_TOO_LARGE) ({ vm.sendPhotosSeparately(msg.id) }) else null,
                             onChooseSim = if (SimSwitcher.canChooseRetrySim(msg.subId, sims)) ({
                                 retryingMessageId = msg.id
@@ -1673,12 +1683,14 @@ fun ChatScreen(
     managedSchedule?.let { message ->
         ScheduledMessageActions(
             message = message,
+            onEdit = { managedSchedule = null; scheduleContent = message },
             onReschedule = { managedSchedule = null; editingSchedule = message },
             onSendNow = { complete -> vm.sendScheduledMessageNow(message.id, complete) },
             onCancel = { managedSchedule = null; vm.cancelScheduledMessage(message.id) },
             onDismiss = { managedSchedule = null }
         )
     }
+    scheduleContent?.let { ScheduledEditor(it, vm::scheduledThumbnail, vm::saveScheduledEdit) { scheduleContent = null } }
     editingSchedule?.let { message ->
         ReschedulePicker(
             timestamp = message.timestamp,
@@ -2587,6 +2599,8 @@ internal fun MessageDetailsDialog(
     val is24Hour = is24HourFormat(context)
     val statusLabel = if (kind == MessageDetails.Kind.MMS && message.status == "failed") {
         listOfNotNull(stringResource(smsFailureLabel(message)), MessageDetails.mmsFailureCodes(message)).joinToString("\n")
+    } else if (message.isMe && message.status == "failed" && !message.hasGroupSendResults && message.smsError > 0) {
+        stringResource(smsFailureLabel(message)) + "\nSMS ${message.smsError}"
     } else stringResource(MessageDetails.label(MessageDetails.status(message)))
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -2671,6 +2685,7 @@ fun MessageRow(
     forwardingEnabled: Boolean = false,
     onRetry: () -> Unit = {},
     onSplit: (() -> Unit)? = null,
+    onSmaller: (() -> Unit)? = null,
     onChooseSim: (() -> Unit)? = null,
     onLongPress: () -> Unit = {},
     highlightLinks: Boolean = false,
@@ -2804,7 +2819,7 @@ fun MessageRow(
         val simLabelFinal = simLabel
 
         if (!msg.hasGroupSendResults && msg.status == "failed" && msg.isMe) {
-            FailedSendActions(onRetry, onChooseSim, smsFailureLabel(msg), onSplit)
+            FailedSendActions(onRetry, onChooseSim, smsFailureLabel(msg), onSplit, onSmaller)
         } else {
             val statusText = if (msg.isMe) {
                 val label = if (showStatus) MessageDetails.bubbleStatusLabel(msg, deliveryReports) else null

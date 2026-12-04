@@ -78,6 +78,25 @@ class MmsFacadeTest {
     )
 
     @Test
+    fun smallerRetryShrinksEachNormallyFittedCopyAndReadsEachOriginalOnce() {
+        val original = ByteArray(4096) { 17 }
+        var reads = 0
+        val photo = OutgoingAttachment("image/png") { reads++; original }
+        val fitter = RecordingFitter {
+            val size = minOf(2048L, it.budgetBytes).toInt()
+            FitOutcome.Fitted(it.bytes.copyOf(size), "image/jpeg", 10, 10)
+        }
+        val outgoing = message().copy(attachments = listOf(photo, photo), smallerPhotos = true)
+        assertTrue(runBlocking { mms(fitter = fitter).send(outgoing) } is SendOutcome.Sent)
+        assertEquals(2, reads)
+        assertEquals(listOf(1536L, 1536L), listOf(fitter.requests[1], fitter.requests[3]).map { it.budgetBytes })
+        assertTrue(original.all { it == 17.toByte() })
+        val stored = store.persists.single()
+        assertEquals(outgoing.subscriptionId, stored.third)
+        assertEquals(outgoing.addresses.size, stored.first.to.size)
+    }
+
+    @Test
     fun twoIndividuallySendablePhotosCannotExceedTheCombinedBudget() {
         val transport = acceptedTransport()
         val fitter = RecordingFitter {

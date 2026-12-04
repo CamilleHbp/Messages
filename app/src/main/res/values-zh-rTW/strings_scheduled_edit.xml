@@ -1,0 +1,5 @@
+<resources>
+    <string name="scheduled_edit_message">編輯排程訊息</string>
+    <string name="scheduled_add_photos">加入照片</string>
+    <string name="scheduled_changed">這則排程訊息已變更。請重新開啟並編輯最新版本。</string>
+</resources>

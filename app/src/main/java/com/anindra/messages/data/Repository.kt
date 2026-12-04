@@ -61,7 +61,7 @@ private const val IMPORT_PROGRESS_EVERY = 250
 /** Tag for the MMS provider-import trace; see com.anindra.messages.sms.MmsTrace. */
 private const val TRACE = "MmsImport"
 
-private const val DB_VERSION = 34
+private const val DB_VERSION = 35
 private const val PREFS_NAME = "messages_schema"
 private const val PREF_HEAL_APPLIED = "heal_v1_applied"
 
@@ -103,6 +103,7 @@ class Db(context: Context) :
                 audio_part_ids TEXT,
                 photo_part_ids TEXT,
                 photo_uris TEXT,
+                mms_recipients TEXT,
                 reactions TEXT NOT NULL DEFAULT '',
                 sys_id INTEGER NOT NULL DEFAULT 0,
                 transport TEXT NOT NULL DEFAULT 'sms',
@@ -130,7 +131,8 @@ class Db(context: Context) :
                 body TEXT NOT NULL,
                 timestamp INTEGER NOT NULL,
                 conversation_id INTEGER NOT NULL,
-                sub_id INTEGER NOT NULL DEFAULT -1)"""
+                sub_id INTEGER NOT NULL DEFAULT -1,
+                edit_revision INTEGER NOT NULL DEFAULT 0)"""
         )
         ScheduledPhotos.createTable(db)
         db.execSQL("CREATE INDEX idx_scheduled_timestamp ON scheduled_messages(timestamp)")
@@ -340,9 +342,11 @@ class Db(context: Context) :
         if (oldVersion < 27) {
             healInflatedTimestamps(db)
         }
+        if (oldVersion < 35) db.execSQL("ALTER TABLE scheduled_messages ADD COLUMN edit_revision INTEGER NOT NULL DEFAULT 0")
         if (oldVersion < 34) ScheduledPhotos.createTable(db)
         if (oldVersion < 34) db.execSQL("ALTER TABLE messages ADD COLUMN mms_http_status INTEGER NOT NULL DEFAULT 0")
         if (oldVersion < 33) db.execSQL("ALTER TABLE messages ADD COLUMN audio_part_ids TEXT")
+        if (oldVersion < 35) db.execSQL("ALTER TABLE messages ADD COLUMN mms_recipients TEXT")
         if (oldVersion < 34) db.execSQL("ALTER TABLE messages ADD COLUMN rich_parts TEXT")
         if (oldVersion < 32) db.execSQL("ALTER TABLE messages ADD COLUMN photo_part_ids TEXT")
         if (oldVersion < 33) db.execSQL("ALTER TABLE messages ADD COLUMN photo_uris TEXT")
@@ -1035,10 +1039,43 @@ class Repository(private val context: Context) {
         runOnIoAsync { recipientsBlocking(conversationId) }
 
     suspend fun eligibleMmsRecipients(conversationId: Long): List<String> = runOnIoAsync {
+        filterMmsRecipients(recipientsBlocking(conversationId))
+    }
+
+    private fun filterMmsRecipients(members: List<String>): List<String> {
         val blocked = db.readableDatabase.rawQuery("SELECT number FROM blocked_numbers", null).use { cursor ->
             buildList { while (cursor.moveToNext()) add(cursor.getString(0)) }
         }
-        MmsSupport.eligibleRecipients(recipientsBlocking(conversationId), blocked, PhoneNumberUtils.region())
+        return MmsSupport.eligibleRecipients(members, blocked, PhoneNumberUtils.region())
+    }
+
+    suspend fun mmsRecipientsForSend(message: Message): List<String>? = runOnIoAsync { mmsRecipientsForSendBlocking(message) }
+
+    private fun mmsRecipientsForSendBlocking(message: Message): List<String>? {
+        val database = db.writableDatabase
+        val args = arrayOf(message.id.toString())
+        val (snapshot, providerId) = database.rawQuery(
+            "SELECT mms_recipients,sys_id FROM messages WHERE id=?", args
+        ).use { if (!it.moveToFirst()) return null else it.getString(0) to it.getLong(1) }
+        val original = when {
+            snapshot != null -> PhotoUris.decode(snapshot)
+            providerId > 0 -> runCatching {
+                context.contentResolver.query(android.net.Uri.parse("content://mms/$providerId/addr"),
+                    arrayOf("address"), "type=151", null, null)?.use { rows ->
+                    buildList { while (rows.moveToNext()) rows.getString(0)?.let(::add) }
+                }.orEmpty()
+            }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return null
+            else -> recipientsBlocking(message.conversationId).also {
+                // Older local-only failures never recorded their destination list.
+                if (message.status == "failed" && it.size > 1) return null
+            }
+        }
+        val eligible = filterMmsRecipients(original)
+        if (snapshot == null && original.isNotEmpty()) database.execSQL(
+            "UPDATE messages SET mms_recipients=? WHERE id=? AND mms_recipients IS NULL",
+            arrayOf(PhotoUris.encode(eligible.ifEmpty { original }), message.id)
+        )
+        return eligible
     }
 
     /** True once a conversation has more than one recipient. */
@@ -2218,7 +2255,7 @@ class Repository(private val context: Context) {
     fun scheduledMessages(): Flow<List<ScheduledMessage>> = observe {
         val out = mutableListOf<ScheduledMessage>()
         db.readableDatabase.rawQuery(
-            "SELECT id,address,body,timestamp,conversation_id,sub_id,${ScheduledPhotos.COUNT} FROM scheduled_messages ORDER BY timestamp ASC",
+            "SELECT id,address,body,timestamp,conversation_id,sub_id,${ScheduledPhotos.COUNT},edit_revision FROM scheduled_messages ORDER BY timestamp ASC",
             null
         ).use { c ->
             while (c.moveToNext()) {
@@ -2229,7 +2266,7 @@ class Repository(private val context: Context) {
                         body = c.getString(2),
                         timestamp = c.getLong(3),
                         conversationId = c.getLong(4),
-                        subId = c.getInt(5), photoCount = c.getInt(6)
+                        subId = c.getInt(5), photoCount = c.getInt(6), editRevision = c.getLong(7)
                     )
                 )
             }
@@ -2297,7 +2334,7 @@ class Repository(private val context: Context) {
 
     private fun scheduledMessageByIdBlocking(id: Long): ScheduledMessage? =
         db.readableDatabase.rawQuery(
-            "SELECT id,address,body,timestamp,conversation_id,sub_id,${ScheduledPhotos.COUNT} FROM scheduled_messages WHERE id=?",
+            "SELECT id,address,body,timestamp,conversation_id,sub_id,${ScheduledPhotos.COUNT},edit_revision FROM scheduled_messages WHERE id=?",
             arrayOf(id.toString())
         ).use { c ->
             if (!c.moveToFirst()) return@use null
@@ -2307,7 +2344,7 @@ class Repository(private val context: Context) {
                 body = c.getString(2),
                 timestamp = c.getLong(3),
                 conversationId = c.getLong(4),
-                subId = c.getInt(5), photoCount = c.getInt(6)
+                subId = c.getInt(5), photoCount = c.getInt(6), editRevision = c.getLong(7)
             )
         }
 
@@ -2335,6 +2372,35 @@ class Repository(private val context: Context) {
         }
         notifyChanged()
         claimed
+    }
+
+    internal suspend fun scheduledThumbnail(row: ScheduledMessage, position: Int) = runOnIoAsync {
+        ScheduledPhotos.thumbnail(context, db.readableDatabase, row, position)
+    }
+
+    internal suspend fun editScheduledMessage(original: ScheduledMessage, edit: ScheduledEdit,
+        armAlarm: (ScheduledMessage) -> Unit): ScheduledEditResult = runOnIoAsync {
+        val database = db.writableDatabase
+        database.beginTransaction()
+        try {
+            val current = scheduledMessageByIdBlocking(original.id) ?: return@runOnIoAsync ScheduledEditResult.GONE
+            if (current != original) return@runOnIoAsync ScheduledEditResult.CHANGED
+            if (!edit.validFor(original, System.currentTimeMillis())) return@runOnIoAsync ScheduledEditResult.FAILED
+            val updated = original.copy(body = edit.body, timestamp = edit.timestamp,
+                photoCount = edit.photos.size, editRevision = original.editRevision + 1)
+            ScheduledPhotos.applyEdit(context, database, original, edit.photos)
+            check(database.update("scheduled_messages", ContentValues().apply {
+                put("body", updated.body)
+                put("timestamp", updated.timestamp)
+                put("edit_revision", updated.editRevision)
+            }, "id=?", arrayOf(original.id.toString())) == 1)
+            armAlarm(updated)
+            database.setTransactionSuccessful()
+        } finally {
+            database.endTransaction()
+        }
+        notifyChanged()
+        ScheduledEditResult.SAVED
     }
 
     fun updateScheduledMessage(
@@ -3357,6 +3423,7 @@ class Repository(private val context: Context) {
                                     put("audio_part_ids", m.getString(LegacyBackupSchema.AUDIO_PART_IDS_INDEX))
                                     put("rich_parts", m.getString(LegacyBackupSchema.RICH_PARTS_INDEX))
                                 }
+                                put("mms_recipients", m.getString(LegacyBackupSchema.MMS_RECIPIENTS_INDEX))
                                 put("reactions", m.getString(7))
                                 put("sys_id", sysId)
                                 put("transport", transport)
@@ -3563,6 +3630,15 @@ class Repository(private val context: Context) {
     suspend fun splitOversizePhotos(msg: Message): List<Message> = runOnIoAsync {
         val photos = msg.photoUris
         if (photos.size < 2) return@runOnIoAsync emptyList()
+        val recipients = mmsRecipientsForSendBlocking(msg)
+        if (recipients.isNullOrEmpty()) {
+            val error = if (recipients == null) MmsSupport.UNKNOWN_RECIPIENTS else MmsSupport.NO_ELIGIBLE_RECIPIENTS
+            val changed = db.writableDatabase.update("messages", ContentValues().apply { put("sms_error", error) },
+                "id=? AND status='failed' AND is_me=1 AND deleted_at=0 AND sms_error=?",
+                arrayOf(msg.id.toString(), MmsSupport.PHOTOS_TOO_LARGE.toString()))
+            if (changed > 0) notifyChanged()
+            return@runOnIoAsync emptyList()
+        }
         val database = db.writableDatabase
         database.beginTransaction()
         try {
@@ -3578,7 +3654,12 @@ class Repository(private val context: Context) {
             if (claimed == 0) return@runOnIoAsync emptyList()
             val first = msg.copy(status = "sending", smsError = 0, imagePartIds = emptyList(),
                 storedPhotoUris = photos.take(1), mediaUri = photos.first())
-            val rows = listOf(first) + photos.drop(1).map { sendPhotos(msg.conversationId, listOf(it), "", msg.subId) }
+            val rows = listOf(first) + photos.drop(1).map { uri ->
+                sendPhotos(msg.conversationId, listOf(uri), "", msg.subId).also { child ->
+                    database.execSQL("UPDATE messages SET mms_recipients=? WHERE id=?",
+                        arrayOf(PhotoUris.encode(recipients), child.id))
+                }
+            }
             database.setTransactionSuccessful()
             rows
         } finally {
