@@ -5,6 +5,9 @@ import com.anindra.messages.R
 import com.anindra.messages.data.Message
 
 internal fun smsFailureLabel(message: Message): Int {
+    if (message.mediaType == "image" && message.smsError == com.anindra.messages.data.MmsSupport.PHOTOS_TOO_LARGE) {
+        return R.string.photos_exceed_mms_limit
+    }
     if (message.mediaType != "text" && message.smsError == com.anindra.messages.data.MmsSupport.NO_ELIGIBLE_RECIPIENTS) {
         return R.string.mms_no_eligible_recipients
     }

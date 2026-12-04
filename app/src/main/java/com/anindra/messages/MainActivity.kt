@@ -319,6 +319,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun markRead(id: Long) = scope.launch { repo.markReadSuspend(id) }
 
+    fun setGroupMms(id: Long, enabled: Boolean) = scope.launch(Dispatchers.IO) { repo.setGroupMms(id, enabled) }
+
     fun setPreferredReplySim(id: Long, subId: Int) = repo.setPreferredReplySim(id, subId)
 
     fun setViewedConversation(id: Long) { repo.viewedConversationId = id }
@@ -589,7 +591,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val convo = repo.conversationByIdSuspend(id) ?: return@launch
             for (row in rows) {
                 if (row.mediaUri.isEmpty()) handOffText(convo, row)
-                else handOffMedia(convo, row, Uri.parse(row.mediaUri), row.subId)
+                else handOffMedia(convo, row)
             }
         }
     }
@@ -613,6 +615,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun handOffText(convo: Conversation, stored: Message) {
         val conversationId = convo.id
         if (settings.soundsEnabled) NotificationHelper.playSentSound(getApplication())
+        if (stored.transport == MmsSupport.TRANSPORT_MMS) {
+            SmsSender.sendGroupMms(getApplication(), repo, stored)
+            return
+        }
         val recipients = repo.conversationRecipients(conversationId)
             .filter { isPhoneNumber(it) }
             .ifEmpty { listOf(convo.address) }
@@ -627,23 +633,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         scope.launch {
             val convo = repo.conversationByIdSuspend(conversationId) ?: return@launch
             if (!isPhoneNumber(convo.address)) return@launch
-            val stored = repo.sendMedia(conversationId, "image", uri.toString(), caption, subId) ?: return@launch
-            handOffMedia(convo, stored, uri, stored.subId)
+            val stored = repo.sendPhotos(conversationId, listOf(uri.toString()), caption, subId)
+            handOffMedia(convo, stored)
         }
     }
 
-    private suspend fun handOffMedia(convo: Conversation, stored: Message, uri: Uri, subId: Int) {
+    private suspend fun handOffMedia(convo: Conversation, stored: Message) {
         val recipients = repo.eligibleMmsRecipients(convo.id)
         if (recipients.isEmpty()) {
             repo.markMessageStatusSuspend(stored.id, "failed", MmsSupport.NO_ELIGIBLE_RECIPIENTS)
             return
         }
-        val handedOff = SmsSender.sendMms(
-            getApplication(), stored.id, recipients, uri, subId,
-            stored.body
-        )
-        if (!handedOff) {
-            repo.markMessageStatusSuspend(stored.id, "failed")
+        val outcome = withContext(Dispatchers.IO) {
+            com.anindra.messages.sms.MmsSender.send(getApplication(), stored.id, recipients,
+                stored.photoUris.map(Uri::parse), stored.body, stored.subId)
+        }
+        if (outcome is com.anindra.messages.mms.SendOutcome.Failed || outcome is com.anindra.messages.mms.SendOutcome.Rejected) {
+            val oversized = outcome is com.anindra.messages.mms.SendOutcome.Rejected &&
+                outcome.reason in setOf(com.anindra.messages.mms.SendRejection.ATTACHMENT_TOO_LARGE, com.anindra.messages.mms.SendRejection.TOO_LARGE)
+            repo.markMessageStatusSuspend(stored.id, "failed",
+                if (oversized && stored.photoUris.size > 1) MmsSupport.PHOTOS_TOO_LARGE else 0)
             NotificationHelper.showSendFailed(getApplication(), convo.address, convo.id)
         }
     }
@@ -682,18 +691,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun sendPhotosSeparately(messageId: Long) {
+        scope.launch {
+            val msg = repo.messageByIdSuspend(messageId) ?: return@launch
+            val convo = repo.conversationByIdSuspend(msg.conversationId) ?: return@launch
+            repo.splitOversizePhotos(msg).forEach { handOffMedia(convo, it) }
+        }
+    }
+
     fun retryMessage(messageId: Long, selectedSim: Int? = null) {
         scope.launch {
             val msg = repo.messageByIdSuspend(messageId) ?: return@launch
             val convo = repo.conversationByIdSuspend(msg.conversationId) ?: return@launch
             if (!isPhoneNumber(convo.address)) return@launch
             val retry = msg.forRetry(selectedSim)
+            if (retry.mediaType == "text" && retry.transport == MmsSupport.TRANSPORT_MMS) {
+                if (repo.claimFailedSend(messageId, retry.subId)) SmsSender.sendGroupMms(getApplication(), repo, retry)
+                return@launch
+            }
             if (msg.hasGroupSendResults) {
                 SmsSender.sendGroup(getApplication(), repo, retry, emptyList(), retry = true)
                 return@launch
             }
             if (retry.mediaType == "image") {
-                if (repo.claimFailedSend(messageId, retry.subId)) handOffMedia(convo, retry, Uri.parse(retry.mediaUri), retry.subId)
+                if (repo.claimFailedSend(messageId, retry.subId)) handOffMedia(convo, retry)
             } else {
                 val address = retry.recipientSends.singleOrNull()?.address ?: convo.address
                 SmsSender.sendDirect(getApplication(), repo, retry, address, retry = true)
@@ -939,8 +960,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                             handOffText(target, stored)
                         }
                         is ForwardPlan.Mms -> {
-                            val stored = repo.sendMedia(target.id, "image", plan.mediaUri, plan.caption, subId) ?: continue
-                            handOffMedia(target, stored, Uri.parse(plan.mediaUri), stored.subId)
+                            val stored = repo.sendPhotos(target.id, plan.mediaUris, plan.caption, subId)
+                            handOffMedia(target, stored)
                         }
                     }
                     forwarded = true

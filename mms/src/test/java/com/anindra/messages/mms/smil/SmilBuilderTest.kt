@@ -41,9 +41,7 @@ class SmilBuilderTest {
     }
 
     @Test
-    fun severalMediaBeforeACaptionShareOneParallel() {
-        // Two images then a caption: the par never holds both kinds until the
-        // caption arrives, so nothing splits.
+    fun separateMediaGetTheirOwnSlidesAndTheCaptionSharesTheLastOne() {
         val document = SmilBuilder.build(
             bodyOf(
                 part("image/jpeg", "a.jpg"),
@@ -51,8 +49,7 @@ class SmilBuilderTest {
                 part("text/plain", "c.txt"),
             )
         )!!
-        assertEquals(1, document.pars.size)
-        assertEquals(3, document.pars[0].items.size)
+        assertEquals(listOf(listOf("a.jpg"), listOf("b.jpg", "c.txt")), document.pars.map { par -> par.items.map { it.src } })
     }
 
     @Test

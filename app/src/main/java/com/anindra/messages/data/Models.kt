@@ -19,7 +19,8 @@ data class Conversation(
     /** Set once a conversation has more than one recipient; blank otherwise. */
     val groupTitle: String = "",
     val recipientCount: Int = 1,
-    val preferredReplySim: Int = -1
+    val preferredReplySim: Int = -1,
+    val groupMms: Boolean = false
 )
 
 data class Message(
@@ -40,10 +41,13 @@ data class Message(
     val address: String = "",
     val recipientSends: List<RecipientSend> = emptyList(),
     val smsError: Int = 0,
-    val imagePartIds: List<Long> = emptyList()
+    val imagePartIds: List<Long> = emptyList(),
+    val storedPhotoUris: List<String> = emptyList(),
+    val audioPartIds: List<Long> = emptyList()
 ) {
     val photoUris: List<String> get() = when {
         mediaType != "image" -> emptyList()
+        storedPhotoUris.isNotEmpty() -> storedPhotoUris
         imagePartIds.isNotEmpty() -> imagePartIds.map { "content://mms/part/$it" }
         mediaUri.isNotBlank() -> listOf(mediaUri)
         else -> emptyList()

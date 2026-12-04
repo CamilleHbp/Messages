@@ -5,6 +5,7 @@ import android.net.Uri
 import android.util.Log
 import com.anindra.messages.MessagesApplication
 import com.anindra.messages.data.MmsSupport
+import com.anindra.messages.mms.OutgoingAttachment
 import com.anindra.messages.mms.OutgoingMessage
 import com.anindra.messages.mms.SendOutcome
 import com.anindra.messages.mms.fit.AttachmentReader
@@ -37,63 +38,53 @@ internal object MmsSender {
         if (MmsSupport.isImage(mimeType)) IMAGE_READ_CAP_BYTES
         else carrierMaxMessageSize.toLong().coerceAtLeast(0)
 
-    /** @return true when the platform has the message (or the carrier took it). */
     fun send(
         context: Context,
         messageId: Long,
         addresses: List<String>,
-        media: Uri,
-        mimeType: String,
+        media: List<Uri>,
         caption: String,
         subscriptionId: Int
-    ): Boolean {
+    ): SendOutcome {
         val app = context.applicationContext
         val maxSize = MmsFacade.profiles(app).of(subscriptionId).maxMessageSize()
         MmsTrace.i(
-            TAG,
-            "sendMms start id=$messageId sub=$subscriptionId addrs=${addresses.size} " +
-                "media=$media mime=$mimeType cap=${maxSize}B"
+            TAG, "sendMms start id=$messageId sub=$subscriptionId addrs=${addresses.size} " +
+                "media=${media.firstOrNull()} parts=${media.size} cap=${maxSize}B"
         )
-        val bytes = try {
-            app.contentResolver.openInputStream(media)?.use {
-                AttachmentReader.readBounded(it, readLimit(mimeType, maxSize))
+        val attachments = media.map { uri ->
+            val mime = MmsSupport.defaultAttachmentMime(
+                runCatching { app.contentResolver.getType(uri) }.getOrNull(), uri.toString()
+            )
+            val size = if (media.size > 1) runCatching {
+                val column = android.provider.OpenableColumns.SIZE
+                app.contentResolver.query(uri, arrayOf(column), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0).takeIf { it >= 0 } else null
+                }
+            }.getOrNull() else null
+            OutgoingAttachment(mime, estimatedBytes = size) {
+                try {
+                    app.contentResolver.openInputStream(uri)?.use {
+                        AttachmentReader.readBounded(it, readLimit(mime, maxSize))
+                    }
+                } catch (e: Exception) {
+                    MmsTrace.w(TAG, "could not read attachment $uri", e)
+                    null
+                }
             }
-        } catch (t: Throwable) {
-            MmsTrace.w(TAG, "could not read attachment $media", t)
-            null
-        }
-        if (bytes == null) {
-            MmsTrace.w(TAG, "MMS not sent: attachment unreadable or over the size cap")
-            return false
         }
         val outcome = kotlinx.coroutines.runBlocking {
             MmsFacade.of(app, ChainedDiagnostics(MmsFacade.diagnostics, Recorder(app, messageId))).send(
-                OutgoingMessage(
-                    addresses = addresses,
-                    caption = caption,
-                    attachmentMimeType = mimeType,
-                    attachmentBytes = bytes,
-                    subscriptionId = subscriptionId,
-                )
+                OutgoingMessage(addresses, caption, attachments, subscriptionId)
             )
         }
-        return when (outcome) {
-            is SendOutcome.Queued, is SendOutcome.Sent -> {
+        when (outcome) {
+            is SendOutcome.Queued, is SendOutcome.Sent ->
                 MmsTrace.i(TAG, "MMS handed off id=$messageId outcome=${outcome.javaClass.simpleName}")
-                true
-            }
-            is SendOutcome.Failed -> {
-                MmsTrace.w(
-                    TAG,
-                    "MMS failed id=$messageId result=${outcome.resultCode} http=${outcome.httpStatus}"
-                )
-                false
-            }
-            is SendOutcome.Rejected -> {
-                MmsTrace.w(TAG, "MMS not sent: ${outcome.reason}")
-                false
-            }
+            is SendOutcome.Failed -> MmsTrace.w(TAG, "MMS failed id=$messageId result=${outcome.resultCode} http=${outcome.httpStatus}")
+            is SendOutcome.Rejected -> MmsTrace.w(TAG, "MMS not sent: ${outcome.reason}")
         }
+        return outcome
     }
 
     /**

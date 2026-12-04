@@ -133,4 +133,15 @@
     <string name="mms_no_eligible_recipients">この画像を受信できる、ブロックされていない宛先がありません。</string>
     <string name="sms_segment_count">SMS 分割数 · %1$d</string>
     <string name="mms_download_waiting">MMS のダウンロードをもう一度お試しください。</string>
+    <string name="send_photos_separately">写真を個別に送信</string>
+    <string name="photos_exceed_mms_limit">これらの写真は1通のMMSのサイズ上限を超えています。</string>
+    <string name="group_mms_setting">グループ MMS</string>
+    <string name="group_mms_explanation">参加者には他の宛先の電話番号が表示されます。返信はグループ全員に送信できます。</string>
+    <string name="audio_message">音声メッセージ</string>
+    <string name="audio_play">音声 %1$d を再生</string>
+    <string name="audio_pause">音声 %1$d を一時停止</string>
+    <string name="audio_save">音声を保存</string>
+    <string name="audio_saved">Downloads/Messages に音声を保存しました</string>
+    <string name="audio_play_failed">音声を再生できませんでした</string>
+    <string name="audio_save_failed">音声を保存できませんでした</string>
 </resources>

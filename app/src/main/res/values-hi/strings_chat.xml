@@ -133,4 +133,15 @@
     <string name="mms_no_eligible_recipients">इस तस्वीर को पाने के लिए कोई अनब्लॉक किया गया प्राप्तकर्ता नहीं है।</string>
     <string name="sms_segment_count">SMS खंड · %1$d</string>
     <string name="mms_download_waiting">MMS फिर से डाउनलोड करने की ज़रूरत है।</string>
+    <string name="send_photos_separately">फ़ोटो अलग-अलग भेजें</string>
+    <string name="photos_exceed_mms_limit">इन फ़ोटो का आकार एक MMS की सीमा से अधिक है।</string>
+    <string name="group_mms_setting">समूह MMS</string>
+    <string name="group_mms_explanation">सभी सदस्यों को दूसरे प्राप्तकर्ताओं के फ़ोन नंबर दिखेंगे। जवाब पूरे समूह को भेजे जा सकते हैं।</string>
+    <string name="audio_message">ऑडियो संदेश</string>
+    <string name="audio_play">ऑडियो %1$d चलाएँ</string>
+    <string name="audio_pause">ऑडियो %1$d रोकें</string>
+    <string name="audio_save">ऑडियो सहेजें</string>
+    <string name="audio_saved">ऑडियो Downloads/Messages में सहेजा गया</string>
+    <string name="audio_play_failed">ऑडियो चल नहीं सका</string>
+    <string name="audio_save_failed">ऑडियो सहेजा नहीं जा सका</string>
 </resources>

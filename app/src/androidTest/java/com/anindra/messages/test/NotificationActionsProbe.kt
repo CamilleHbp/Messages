@@ -24,6 +24,14 @@ class NotificationActionsProbe : Instrumentation() {
 
     override fun onStart() {
         val marker = args.getString("marker")!!
+        if (marker.startsWith("mmsfilter")) {
+            MmsFiltersProbe(marker).run(this)
+            return
+        }
+        if (marker.startsWith("portablephotos")) {
+            PortablePhotosProbe(marker).run(this)
+            return
+        }
         if (marker.startsWith("mmsrecovery")) {
             IncomingMmsProbe(marker).run(this)
             return

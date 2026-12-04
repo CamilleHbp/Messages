@@ -556,6 +556,18 @@ object SmsSender {
         retry: Boolean = false): Boolean =
         sendTracked(context, repo, msg, listOf(address), direct = true, retry = retry)
 
+    suspend fun sendGroupMms(context: Context, repo: Repository, msg: Message): Boolean {
+        val recipients = repo.eligibleMmsRecipients(msg.conversationId)
+        val accepted = recipients.isNotEmpty() &&
+            sendMms(context, msg.id, recipients, emptyList<Uri>(), msg.subId, msg.body)
+        if (!accepted) {
+            repo.markMessageStatusSuspend(msg.id, "failed")
+            val address = repo.conversationByIdSuspend(msg.conversationId)?.address
+            if (address != null) NotificationHelper.showSendFailed(context, address, msg.conversationId)
+        }
+        return accepted
+    }
+
     suspend fun sendGroup(context: Context, repo: Repository, msg: Message, recipients: List<String>, retry: Boolean = false): Boolean {
         val eligible = if (retry) msg.recipientSends.filter { it.failed && !repo.isAddressBlocked(it.address) }
             .map { it.address } else recipients
@@ -625,20 +637,18 @@ object SmsSender {
      * outbox row and hands it over; SmsStatusReceiver settles the app row when
      * the platform reports the result.
      */
-    fun sendMms(
+    suspend fun sendMms(
         context: Context,
         messageId: Long,
         addresses: List<String>,
-        media: Uri,
+        media: List<Uri>,
         subscriptionId: Int = -1,
         caption: String = ""
-    ): Boolean {
-        val mime = com.anindra.messages.data.MmsSupport.defaultAttachmentMime(
-            context.contentResolver.getType(media), media.toString()
-        )
-        return MmsSender.send(
-            context, messageId, addresses, media, mime, caption, subscriptionId
-        )
+    ): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        when (MmsSender.send(context, messageId, addresses, media, caption, subscriptionId)) {
+            is com.anindra.messages.mms.SendOutcome.Queued, is com.anindra.messages.mms.SendOutcome.Sent -> true
+            else -> false
+        }
     }
 
 }

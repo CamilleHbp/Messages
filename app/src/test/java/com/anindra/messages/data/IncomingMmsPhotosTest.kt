@@ -20,9 +20,9 @@ class IncomingMmsPhotosTest {
     }
 
     @Test fun wholeMessageAndSelectedPhotoForwardExactlyTheIntendedPictures() {
-        assertEquals(listOf(ForwardPlan.Mms(first, "Family"), ForwardPlan.Mms(second, "")),
+        assertEquals(listOf(ForwardPlan.Mms(listOf(first, second), "Family")),
             ForwardPlan.forSelection(message, message.body))
-        assertEquals(listOf(ForwardPlan.Mms(second, "Family")),
+        assertEquals(listOf(ForwardPlan.Mms(listOf(second), "Family")),
             ForwardPlan.forSelection(message, message.body, second))
         assertEquals(emptyList<ForwardPlan>(), ForwardPlan.forSelection(message, message.body, "stale"))
     }

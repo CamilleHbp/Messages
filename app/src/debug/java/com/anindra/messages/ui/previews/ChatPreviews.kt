@@ -336,3 +336,9 @@ private fun GroupSendActionsPreview() {
     MessagesTheme { com.anindra.messages.ui.GroupSendActions(listOf(
         com.anindra.messages.data.RecipientSend("+15550123", failed = true)), {}, null) }
 }
+
+@PreviewLightDark
+@Composable
+private fun AudioAttachmentPreview() {
+    MessagesTheme { com.anindra.messages.ui.AudioAttachment(1L, 1) }
+}

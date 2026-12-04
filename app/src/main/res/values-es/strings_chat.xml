@@ -133,4 +133,15 @@
     <string name="mms_no_eligible_recipients">Ningún destinatario desbloqueado puede recibir esta imagen.</string>
     <string name="sms_segment_count">Partes del SMS · %1$d</string>
     <string name="mms_download_waiting">Hay que volver a intentar la descarga del MMS.</string>
+    <string name="send_photos_separately">Enviar fotos por separado</string>
+    <string name="photos_exceed_mms_limit">Estas fotos superan el límite de tamaño de un MMS.</string>
+    <string name="group_mms_setting">MMS de grupo</string>
+    <string name="group_mms_explanation">Todos verán los números de los demás destinatarios. Las respuestas podrán enviarse a todo el grupo.</string>
+    <string name="audio_message">Mensaje de audio</string>
+    <string name="audio_play">Reproducir audio %1$d</string>
+    <string name="audio_pause">Pausar audio %1$d</string>
+    <string name="audio_save">Guardar audio</string>
+    <string name="audio_saved">Audio guardado en Downloads/Messages</string>
+    <string name="audio_play_failed">No se pudo reproducir el audio</string>
+    <string name="audio_save_failed">No se pudo guardar el audio</string>
 </resources>

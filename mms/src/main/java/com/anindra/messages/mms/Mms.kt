@@ -122,7 +122,7 @@ class FittedAttachment(val mimeType: String, val bytes: ByteArray)
 data class SendReqRequest(
     val addresses: List<String>,
     val caption: String,
-    val attachment: FittedAttachment,
+    val attachments: List<FittedAttachment>,
     val profile: CarrierProfile,
     val subscriptionId: Int,
     val headers: SendHeaderPolicy,
@@ -173,7 +173,7 @@ object SendReqBuilder {
      * caption when there is one. The budget is derived from this, so it lives
      * here rather than being counted a second time by the caller.
      */
-    fun partCount(caption: String): Int = MEDIA_PART_COUNT + SMIL_PART_COUNT + if (caption.isNotBlank()) TEXT_PART_COUNT else 0
+    fun partCount(caption: String, attachments: Int = 1): Int = attachments + SMIL_PART_COUNT + if (caption.isNotBlank()) TEXT_PART_COUNT else 0
 
     fun build(request: SendReqRequest, sender: SendAddressSource, nowSeconds: Long): SendReqOutcome {
         val recipients = request.addresses.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
@@ -183,8 +183,11 @@ object SendReqBuilder {
         }
 
         val body = PduBody()
-        body.add(mediaPart(request.attachment))
-        if (request.caption.isNotBlank()) body.add(textPart(request.caption))
+        request.attachments.forEachIndexed { index, attachment ->
+            body.add(mediaPart(attachment, index))
+            if (index == 0 && request.caption.isNotBlank()) body.add(textPart(request.caption))
+        }
+        if (request.attachments.isEmpty() && request.caption.isNotBlank()) body.add(textPart(request.caption))
         val smil = SmilBuilder.build(body) ?: return SendReqOutcome.NoPresentation
         body.addAt(SMIL_PART_INDEX, smilPart(SmilSerializer.serialize(smil)))
 
@@ -245,9 +248,12 @@ object SendReqBuilder {
         data = bytes
     }
 
-    private fun mediaPart(attachment: FittedAttachment): PduPart {
+    private fun mediaPart(attachment: FittedAttachment, index: Int): PduPart {
         val type = ContentTypes.normalize(attachment.mimeType)
-        return namedPart(type, mediaPartName(type), attachment.bytes)
+        val base = mediaPartName(type)
+        val stem = base.substringBefore('.')
+        val filename = if (index == 0) base else "$stem-${index + 1}${base.removePrefix(stem)}"
+        return namedPart(type, filename, attachment.bytes)
     }
 
     private fun textPart(caption: String) =
@@ -375,13 +381,18 @@ private sealed interface TransferResult {
 }
 
 /** What the app asked to send, before any carrier limit has been applied to it. */
+class OutgoingAttachment(
+    val mimeType: String,
+    val sourceWidth: Int = 0,
+    val sourceHeight: Int = 0,
+    val estimatedBytes: Long? = null,
+    val read: () -> ByteArray?,
+)
+
 data class OutgoingMessage(
     val addresses: List<String>,
     val caption: String,
-    val attachmentMimeType: String,
-    val attachmentBytes: ByteArray,
-    val sourceWidth: Int = 0,
-    val sourceHeight: Int = 0,
+    val attachments: List<OutgoingAttachment>,
     val subscriptionId: Int,
 )
 
@@ -417,16 +428,31 @@ class Mms(
      */
     suspend fun send(message: OutgoingMessage): SendOutcome {
         val profile = carrierProfiles.of(message.subscriptionId)
-        val fitted = when (val outcome = fit(message, profile)) {
-            is FitOutcome.Fitted -> outcome
-            FitOutcome.Unreadable -> return SendOutcome.Rejected(SendRejection.ATTACHMENT_UNREADABLE)
-            FitOutcome.TooLarge -> return SendOutcome.Rejected(SendRejection.ATTACHMENT_TOO_LARGE)
+        var remaining = BudgetPolicy.attachmentBudget(
+            profile.maxMessageSize(), message.caption.toByteArray(Charsets.UTF_8).size,
+            SendReqBuilder.partCount(message.caption, message.attachments.size)
+        )
+        // Fit small originals first so an unusually large photo can use the unused
+        // share of its neighbours. Only the fitted copies remain in memory.
+        val fittingOrder = message.attachments.indices.sortedBy { message.attachments[it].estimatedBytes ?: Long.MAX_VALUE }
+        val fitted = arrayOfNulls<FittedAttachment>(message.attachments.size)
+        for ((position, index) in fittingOrder.withIndex()) {
+            val available = remaining / (fittingOrder.size - position)
+            if (available <= 0) return SendOutcome.Rejected(SendRejection.ATTACHMENT_TOO_LARGE)
+            when (val outcome = fit(message.attachments[index], profile, available)) {
+                is FitOutcome.Fitted -> {
+                    fitted[index] = FittedAttachment(outcome.mimeType, outcome.bytes)
+                    remaining -= outcome.bytes.size
+                }
+                FitOutcome.Unreadable -> return SendOutcome.Rejected(SendRejection.ATTACHMENT_UNREADABLE)
+                FitOutcome.TooLarge -> return SendOutcome.Rejected(SendRejection.ATTACHMENT_TOO_LARGE)
+            }
         }
         val built = SendReqBuilder.build(
             SendReqRequest(
                 addresses = message.addresses,
                 caption = message.caption,
-                attachment = FittedAttachment(fitted.mimeType, fitted.bytes),
+                attachments = fitted.filterNotNull(),
                 profile = profile,
                 subscriptionId = message.subscriptionId,
                 headers = sendHeadersFor(message.subscriptionId),
@@ -441,20 +467,12 @@ class Mms(
             SendReqOutcome.NoPresentation -> return SendOutcome.Rejected(SendRejection.NO_PRESENTATION)
         }
 
+        val bytes = codec.compose(pdu) ?: return SendOutcome.Rejected(SendRejection.NOT_COMPOSABLE)
+        diagnostics.sendBuilt(bytes.size, pdu.to.size)
+        if (bytes.size > profile.maxMessageSize()) return SendOutcome.Rejected(SendRejection.TOO_LARGE)
+
         val outbox = store.persist(pdu, MmsBox.OUTBOX, message.subscriptionId)
             ?: return SendOutcome.Rejected(SendRejection.NOT_STOREABLE)
-
-        val bytes = codec.compose(pdu)
-        if (bytes == null) {
-            store.delete(outbox)
-            return SendOutcome.Rejected(SendRejection.NOT_COMPOSABLE)
-        }
-        diagnostics.sendBuilt(bytes.size, pdu.to.size)
-        if (bytes.size.toLong() > profile.maxMessageSize().toLong()) {
-            store.delete(outbox)
-            return SendOutcome.Rejected(SendRejection.TOO_LARGE)
-        }
-
         val binding = transports.assign(message.subscriptionId)
         if (binding == null) {
             store.delete(outbox)
@@ -633,17 +651,13 @@ class Mms(
      * The budget comes from [BudgetPolicy] rather than from a subtraction here,
      * so the split between caption and attachment has one owner.
      */
-    private fun fit(message: OutgoingMessage, profile: CarrierProfile): FitOutcome {
+    private fun fit(attachment: OutgoingAttachment, profile: CarrierProfile, budget: Long): FitOutcome {
         val request = FitRequest(
-            mimeType = message.attachmentMimeType,
-            bytes = message.attachmentBytes,
-            sourceWidth = message.sourceWidth,
-            sourceHeight = message.sourceHeight,
-            budgetBytes = BudgetPolicy.attachmentBudget(
-                carrierMaxMessageSize = profile.maxMessageSize(),
-                captionBytes = message.caption.toByteArray(Charsets.UTF_8).size,
-                partCount = SendReqBuilder.partCount(message.caption),
-            ),
+            mimeType = attachment.mimeType,
+            bytes = attachment.read() ?: return FitOutcome.Unreadable,
+            sourceWidth = attachment.sourceWidth,
+            sourceHeight = attachment.sourceHeight,
+            budgetBytes = budget,
             maxImageWidth = profile.maxImageWidth(),
             maxImageHeight = profile.maxImageHeight(),
             dimensionLimitsReported = profile.imageLimitsReported(),

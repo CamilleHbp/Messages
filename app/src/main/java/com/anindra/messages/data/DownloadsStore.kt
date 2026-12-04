@@ -28,6 +28,38 @@ object DownloadsStore {
         false
     }
 
+    fun saveAudio(context: Context, source: android.net.Uri): Boolean {
+        val resolver = context.contentResolver
+        var pending: android.net.Uri? = null
+        return try {
+            val mime = resolver.getType(source)?.substringBefore(';')?.takeIf { it.startsWith("audio/") }
+                ?: resolver.query(source, arrayOf("ct"), null, null, null)?.use {
+                    if (it.moveToFirst()) it.getString(0)?.let(MmsSupport::mime) else null
+                }?.takeIf { it.startsWith("audio/") } ?: return false
+            val extension = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) ?: "audio"
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, "MMS-${source.lastPathSegment}.$extension")
+                put(MediaStore.Downloads.MIME_TYPE, mime)
+                put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + DIR)
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return false
+            pending = uri
+            resolver.openInputStream(source)?.use { input ->
+                resolver.openOutputStream(uri)?.use { output -> input.copyTo(output) } ?: return false
+            } ?: return false
+            values.clear()
+            values.put(MediaStore.Downloads.IS_PENDING, 0)
+            if (resolver.update(uri, values, null, null) != 1) return false
+            pending = null
+            true
+        } catch (_: Exception) {
+            false
+        } finally {
+            pending?.let { runCatching { resolver.delete(it, null, null) } }
+        }
+    }
+
     /** Saves a message attachment (e.g. an MMS picture) into the shared
      *  gallery under Pictures/Messages so it outlives the provider row (#235). */
     fun writeImage(context: Context, displayName: String, mime: String, bytes: ByteArray): Boolean {

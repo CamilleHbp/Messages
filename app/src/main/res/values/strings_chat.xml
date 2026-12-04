@@ -133,4 +133,15 @@
     <string name="mms_no_eligible_recipients">No unblocked recipients can receive this picture.</string>
     <string name="sms_segment_count">SMS parts · %1$d</string>
     <string name="mms_download_waiting">MMS download needs another attempt.</string>
+    <string name="send_photos_separately">Send photos separately</string>
+    <string name="photos_exceed_mms_limit">These photos exceed the size limit for one MMS.</string>
+    <string name="group_mms_setting">Group MMS</string>
+    <string name="group_mms_explanation">Everyone in this chat will see the other recipients’ phone numbers. Replies can go to the whole group.</string>
+    <string name="audio_message">Audio message</string>
+    <string name="audio_play">Play audio %1$d</string>
+    <string name="audio_pause">Pause audio %1$d</string>
+    <string name="audio_save">Save audio</string>
+    <string name="audio_saved">Audio saved to Downloads/Messages</string>
+    <string name="audio_play_failed">Could not play audio</string>
+    <string name="audio_save_failed">Could not save audio</string>
 </resources>

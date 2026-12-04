@@ -27,7 +27,7 @@ class PictureMmsSubmissionTest {
 
     private fun submit(from: String? = sender): ByteArray {
         val request = SendReqRequest(
-            listOf(receiver), "Caption", FittedAttachment("image/png", image),
+            listOf(receiver), "Caption", listOf(FittedAttachment("image/png", image)),
             CarrierProfile(MapCarrierValues(emptyMap()), null), 1, SendHeaderPolicy.DEFAULT,
         )
         val built = SendReqBuilder.build(request, SendAddressSource { from }, 1700000000L) as SendReqOutcome.Built

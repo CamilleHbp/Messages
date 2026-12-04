@@ -133,4 +133,15 @@
     <string name="mms_no_eligible_recipients">이 사진을 받을 수 있는 차단되지 않은 수신자가 없습니다.</string>
     <string name="sms_segment_count">SMS 분할 수 · %1$d</string>
     <string name="mms_download_waiting">MMS 다운로드를 다시 시도해 주세요.</string>
+    <string name="send_photos_separately">사진을 따로 보내기</string>
+    <string name="photos_exceed_mms_limit">이 사진들은 MMS 한 건의 크기 제한을 초과합니다.</string>
+    <string name="group_mms_setting">그룹 MMS</string>
+    <string name="group_mms_explanation">참여자에게 다른 수신자의 전화번호가 표시됩니다. 답장을 그룹 전체에 보낼 수 있습니다.</string>
+    <string name="audio_message">음성 메시지</string>
+    <string name="audio_play">오디오 %1$d 재생</string>
+    <string name="audio_pause">오디오 %1$d 일시 정지</string>
+    <string name="audio_save">오디오 저장</string>
+    <string name="audio_saved">Downloads/Messages에 오디오를 저장했습니다</string>
+    <string name="audio_play_failed">오디오를 재생할 수 없습니다</string>
+    <string name="audio_save_failed">오디오를 저장할 수 없습니다</string>
 </resources>

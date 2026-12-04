@@ -61,7 +61,7 @@ private const val IMPORT_PROGRESS_EVERY = 250
 /** Tag for the MMS provider-import trace; see com.anindra.messages.sms.MmsTrace. */
 private const val TRACE = "MmsImport"
 
-private const val DB_VERSION = 32
+private const val DB_VERSION = 33
 private const val PREFS_NAME = "messages_schema"
 private const val PREF_HEAL_APPLIED = "heal_v1_applied"
 
@@ -99,7 +99,9 @@ class Db(context: Context) :
                 status TEXT NOT NULL DEFAULT 'sent',
                 media_type TEXT NOT NULL DEFAULT 'text',
                 media_uri TEXT NOT NULL DEFAULT '',
+                audio_part_ids TEXT,
                 photo_part_ids TEXT,
+                photo_uris TEXT,
                 reactions TEXT NOT NULL DEFAULT '',
                 sys_id INTEGER NOT NULL DEFAULT 0,
                 transport TEXT NOT NULL DEFAULT 'sms',
@@ -152,6 +154,7 @@ class Db(context: Context) :
         db.execSQL("ALTER TABLE messages ADD COLUMN recipient_sends TEXT NOT NULL DEFAULT ''")
         db.execSQL("ALTER TABLE messages ADD COLUMN sms_error INTEGER NOT NULL DEFAULT 0")
         db.execSQL("ALTER TABLE conversations ADD COLUMN preferred_reply_sim INTEGER NOT NULL DEFAULT -1")
+        db.execSQL("ALTER TABLE conversations ADD COLUMN group_mms INTEGER NOT NULL DEFAULT 0")
         createConversationRecipients(db)
         createMessageProviderIds(db)
     }
@@ -334,8 +337,11 @@ class Db(context: Context) :
         if (oldVersion < 27) {
             healInflatedTimestamps(db)
         }
+        if (oldVersion < 33) db.execSQL("ALTER TABLE messages ADD COLUMN audio_part_ids TEXT")
         if (oldVersion < 32) db.execSQL("ALTER TABLE messages ADD COLUMN photo_part_ids TEXT")
+        if (oldVersion < 33) db.execSQL("ALTER TABLE messages ADD COLUMN photo_uris TEXT")
         if (oldVersion < 32) db.execSQL("ALTER TABLE conversations ADD COLUMN preferred_reply_sim INTEGER NOT NULL DEFAULT -1")
+        if (oldVersion < 33) db.execSQL("ALTER TABLE conversations ADD COLUMN group_mms INTEGER NOT NULL DEFAULT 0")
         if (oldVersion < 30) db.execSQL("ALTER TABLE messages ADD COLUMN recipient_sends TEXT NOT NULL DEFAULT ''")
         if (oldVersion < 29) db.execSQL("ALTER TABLE conversations ADD COLUMN composer TEXT NOT NULL DEFAULT ''")
         if (oldVersion < 31) db.execSQL("ALTER TABLE messages ADD COLUMN sms_error INTEGER NOT NULL DEFAULT 0")
@@ -492,7 +498,10 @@ class Repository(private val context: Context) {
 
     private var db = Db(context)
     val settings = SettingsStore(context)
-    private val dbExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+    @Volatile private var dbThread: Thread? = null
+    private val dbExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { task ->
+        Thread(task, "Messages database").also { dbThread = it }
+    }
     private val ioDispatcher = kotlinx.coroutines.Dispatchers.IO
 
     /** Runs the block on a single dedicated IO thread; the result is returned
@@ -500,6 +509,7 @@ class Repository(private val context: Context) {
      *  access but cannot suspend. The shared executor serializes writes so we
      *  never collide with concurrent [notifyChanged] listeners. */
     private fun <T> runOnIo(block: () -> T): T {
+        if (Thread.currentThread() === dbThread) return block()
         val future = java.util.concurrent.CompletableFuture<T>()
         dbExecutor.execute {
             try { future.complete(block()) } catch (t: Throwable) { future.completeExceptionally(t) }
@@ -565,10 +575,13 @@ class Repository(private val context: Context) {
         db.readableDatabase.rawQuery(
             """SELECT c.id,c.address,c.name,c.snippet,c.timestamp,c.unread_count,c.last_is_me,
                c.archived,c.blocked,c.pinned,c.draft,c.draft_date,c.deleted_at,
-               COALESCE(p.display_destination, c.address), c.group_title, $RECIPIENT_COUNT, c.preferred_reply_sim
+               COALESCE(p.display_destination, c.address), c.group_title, $RECIPIENT_COUNT, c.preferred_reply_sim, c.group_mms
                FROM conversations c
                LEFT JOIN participants p ON p.normalized_destination = c.address
-               WHERE c.deleted_at=0 ORDER BY c.pinned DESC, c.timestamp DESC""",
+               WHERE c.deleted_at=0 AND (c.blocked=1 OR c.draft<>'' OR c.composer<>'' OR
+                   NOT EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id=c.id AND m.blocked_reason='blocked_keyword') OR
+                   EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id=c.id AND m.deleted_at=0))
+               ORDER BY c.pinned DESC, c.timestamp DESC""",
             null
         ).use { c ->
             while (c.moveToNext()) {
@@ -590,7 +603,8 @@ class Repository(private val context: Context) {
                         display = c.getString(13),
                         groupTitle = c.getString(14).orEmpty(),
                         recipientCount = c.getInt(15),
-                        preferredReplySim = c.getInt(16)
+                        preferredReplySim = c.getInt(16),
+                        groupMms = c.getInt(17) != 0
                     )
                 )
             }
@@ -603,7 +617,7 @@ class Repository(private val context: Context) {
         db.readableDatabase.rawQuery(
             """SELECT c.id,c.address,c.name,c.snippet,c.timestamp,c.unread_count,c.last_is_me,
                c.archived,c.pinned,c.draft,c.draft_date,c.deleted_at,
-               COALESCE(p.display_destination, c.address), c.group_title, $RECIPIENT_COUNT, c.preferred_reply_sim
+               COALESCE(p.display_destination, c.address), c.group_title, $RECIPIENT_COUNT, c.preferred_reply_sim, c.group_mms
                FROM conversations c
                LEFT JOIN participants p ON p.normalized_destination = c.address
                WHERE c.id=? AND c.deleted_at=0""",
@@ -626,7 +640,8 @@ class Repository(private val context: Context) {
                     display = c.getString(12),
                     groupTitle = c.getString(13).orEmpty(),
                     recipientCount = c.getInt(14),
-                    preferredReplySim = c.getInt(15)
+                    preferredReplySim = c.getInt(15),
+                    groupMms = c.getInt(16) != 0
                 )
             }
         }
@@ -672,7 +687,7 @@ class Repository(private val context: Context) {
         val out = mutableListOf<Message>()
         db.readableDatabase.rawQuery(
             """SELECT id,body,timestamp,is_me,status,media_type,media_uri,reactions,locked,sub_id,
-               transport,delivered_at,address,recipient_sends,sms_error,photo_part_ids FROM messages
+               transport,delivered_at,address,recipient_sends,sms_error,photo_part_ids,photo_uris,audio_part_ids FROM messages
                WHERE conversation_id=? AND deleted_at=0 ORDER BY timestamp DESC LIMIT ? OFFSET ?""",
             arrayOf(conversationId.toString(), limit.toString(), offset.toString())
         ).use { c ->
@@ -695,7 +710,9 @@ class Repository(private val context: Context) {
                         address = c.getString(12).orEmpty(),
                         recipientSends = RecipientSend.decode(c.getString(13)),
                         smsError = c.getInt(14),
-                        imagePartIds = decodePhotoPartIds(c.getString(15))
+                        imagePartIds = decodePhotoPartIds(c.getString(15)),
+                        storedPhotoUris = PhotoUris.decode(c.getString(16)),
+                        audioPartIds = decodePhotoPartIds(c.getString(17))
                     )
                 )
             }
@@ -973,7 +990,7 @@ class Repository(private val context: Context) {
         db.readableDatabase.rawQuery(
             """SELECT c.id,c.address,c.name,c.snippet,c.timestamp,c.unread_count,c.last_is_me,
                c.archived,c.pinned,c.draft,c.draft_date,
-               COALESCE(p.display_destination, c.address), c.group_title, $RECIPIENT_COUNT, c.preferred_reply_sim
+               COALESCE(p.display_destination, c.address), c.group_title, $RECIPIENT_COUNT, c.preferred_reply_sim, c.group_mms
                FROM conversations c
                LEFT JOIN participants p ON p.normalized_destination = c.address
                WHERE c.id=? AND c.deleted_at=0""",
@@ -994,7 +1011,8 @@ class Repository(private val context: Context) {
                 display = c.getString(11),
                 groupTitle = c.getString(12).orEmpty(),
                 recipientCount = c.getInt(13),
-                preferredReplySim = c.getInt(14)
+                preferredReplySim = c.getInt(14),
+                groupMms = c.getInt(15) != 0
             )
         }
         found
@@ -1214,9 +1232,19 @@ class Repository(private val context: Context) {
             .getOrDefault(-1).coerceAtLeast(-1)
     }
 
+    fun setGroupMms(conversationId: Long, enabled: Boolean) {
+        db.writableDatabase.execSQL("UPDATE conversations SET group_mms=? WHERE id=?", arrayOf(if (enabled) 1 else 0, conversationId))
+        notifyChanged()
+    }
+
     /** Stores a text message as 'sending'; SmsStatusReceiver confirms the final state. */
     fun sendText(conversationId: Long, body: String, subId: Int = -1): Message? {
         val sendingSim = outgoingSubscription(subId)
+        val transport = db.readableDatabase.rawQuery("SELECT group_mms FROM conversations WHERE id=?",
+            arrayOf(conversationId.toString())).use {
+            if (it.moveToFirst() && it.getInt(0) != 0 && recipientCountBlocking(conversationId) > 1)
+                MmsSupport.TRANSPORT_MMS else MmsSupport.TRANSPORT_SMS
+        }
         val now = System.currentTimeMillis()
         val clean = MessageBody.normalize(body)
         val cv = ContentValues().apply {
@@ -1226,15 +1254,16 @@ class Repository(private val context: Context) {
             put("is_me", 1)
             put("status", "sending")
             put("media_type", "text")
-            put("transport", MmsSupport.TRANSPORT_SMS)
+            put("transport", transport)
             put("sub_id", sendingSim)
         }
         val id = db.writableDatabase.insertOrThrow("messages", null, cv)
         touchConversation(conversationId, clean, now, isMe = true)
-        return Message(id, conversationId, clean, now, true, "sending", subId = sendingSim)
+        return Message(id, conversationId, clean, now, true, "sending", subId = sendingSim, transport = transport)
     }
 
-    fun sendMedia(conversationId: Long, mediaType: String, uri: String, caption: String = "", subId: Int = -1): Message? {
+    fun sendPhotos(conversationId: Long, photos: List<String>, caption: String, subId: Int): Message {
+        require(photos.isNotEmpty())
         val sendingSim = outgoingSubscription(subId)
         val now = System.currentTimeMillis()
         val clean = MessageBody.normalize(caption)
@@ -1244,20 +1273,22 @@ class Repository(private val context: Context) {
             put("timestamp", now)
             put("is_me", 1)
             put("status", "sending")
-            put("media_type", mediaType)
-            put("media_uri", uri)
+            put("media_type", "image")
+            put("media_uri", photos.first())
+            put("photo_uris", PhotoUris.encode(photos))
             put("sub_id", sendingSim)
-            put("transport", MmsSupport.TRANSPORT_SMS)
+            put("transport", MmsSupport.TRANSPORT_MMS)
         }
         val id = db.writableDatabase.insertOrThrow("messages", null, cv)
-        touchConversation(conversationId, if (mediaType == "image") "Photo" else "Voice message", now, isMe = true)
-        return Message(id, conversationId, clean, now, true, "sending", mediaType, uri, subId = sendingSim)
+        touchConversation(conversationId, "Photo", now, isMe = true)
+        return Message(id, conversationId, clean, now, true, "sending", "image", photos.first(), subId = sendingSim,
+            transport = MmsSupport.TRANSPORT_MMS, storedPhotoUris = photos)
     }
 
     /**
      * Points a sent picture at the copy the provider holds for it.
      *
-     * [sendMedia] stores the URI the picker returned. That grant lasts only as
+     * [sendPhotos] stores the URI the picker returned. That grant lasts only as
      * long as the app's process, so after the app is closed and reopened the
      * bubble has nothing to read and shows an empty black box. The provider's
      * own copy of the picture (the part of the outbox row) is readable by the
@@ -1266,28 +1297,30 @@ class Repository(private val context: Context) {
      */
     fun adoptProviderImage(messageId: Long, outboxRowId: Long) {
         if (messageId <= 0 || outboxRowId <= 0) return
-        val partId = runCatching {
+        val ids = runCatching {
             context.contentResolver.query(
                 android.net.Uri.parse("content://mms/$outboxRowId/part"),
-                arrayOf("_id", "ct"), null, null, null
-            )?.use { c ->
-                var found: Long? = null
-                while (c.moveToNext() && found == null) {
-                    if (c.getString(1)?.startsWith("image/") == true) found = c.getLong(0)
+                arrayOf("_id", "ct"), null, null, "seq ASC, _id ASC"
+            )?.use { cursor ->
+                buildList<Long> {
+                    while (cursor.moveToNext()) {
+                        if (MmsSupport.isImage(cursor.getString(1).orEmpty())) add(cursor.getLong(0))
+                    }
                 }
-                found
             }
-        }.getOrNull() ?: return
+        }.getOrNull().orEmpty()
+        if (ids.isEmpty()) return
+        val photos = ids.map { "content://mms/part/$it" }
         db.writableDatabase.execSQL(
-            "UPDATE messages SET media_uri=? WHERE id=? AND media_type='image'",
-            arrayOf<Any?>("content://mms/part/$partId", messageId)
+            "UPDATE messages SET media_uri=?,photo_uris=?,photo_part_ids=? WHERE id=? AND media_type='image'",
+            arrayOf(photos.first(), PhotoUris.encode(photos), ids.joinToString(","), messageId)
         )
     }
 
     /**
      * Links an app message to the provider row it is being sent as.
      *
-     * [sendMedia] stores the message with no `sys_id`, and a sent MMS reaches
+     * [sendPhotos] stores the message with no `sys_id`, and a sent MMS reaches
      * the provider's sent box, where [importProviderMms] would import it as a
      * second message (the same picture twice in the chat). Recording the
      * provider row here makes the next sync recognise it as already present.
@@ -1847,7 +1880,7 @@ class Repository(private val context: Context) {
             while (c.moveToNext()) {
                 out.add(
                     com.anindra.messages.sms.NotificationLine(
-                        text = c.getString(0) ?: "",
+                        text = audioDescription(c.getString(0).orEmpty(), c.getString(2) == "audio"),
                         timestamp = c.getLong(1),
                         fromMe = false,
                         isImage = c.getString(2) == "image",
@@ -1858,6 +1891,9 @@ class Repository(private val context: Context) {
         }
         out.reversed()
     }
+
+    private fun audioDescription(caption: String, audioOnly: Boolean): String =
+        if (audioOnly && caption.isBlank()) context.getString(com.anindra.messages.R.string.audio_message) else caption
 
     private fun argFor(
         bucket: RetentionBucket,
@@ -2015,9 +2051,7 @@ class Repository(private val context: Context) {
             if (!claimed) return@runOnIo emptyList()
             val rows = if (record.media.isEmpty()) {
                 listOf(checkNotNull(sendText(id, record.draft.trim(), record.simId)))
-            } else record.media.mapIndexed { index, uri ->
-                checkNotNull(sendMedia(id, "image", uri, if (index == 0) record.draft.trim() else "", record.simId))
-            }
+            } else listOf(sendPhotos(id, record.media, record.draft.trim(), record.simId))
             database.setTransactionSuccessful()
             rows
         } finally {
@@ -2396,6 +2430,11 @@ class Repository(private val context: Context) {
             if (!isValidSqliteFile(snapshot)) {
                 return exportFailed("Backup snapshot is not a valid database", format)
             }
+            try {
+                BackupPhotos.embed(context, snapshot)
+            } catch (e: Exception) {
+                return exportFailed("Could not include message photos: ${e.message}", format)
+            }
             val name = "messages_backup_${System.currentTimeMillis()}$extension"
             val target = createBackupTarget(context, name) ?: return exportFailed(
                 if (settings.backupTreeUri.isNotEmpty()) "Cannot write to the chosen backup folder"
@@ -2456,8 +2495,24 @@ class Repository(private val context: Context) {
             // Sweep only snapshots old enough to be a previous crash's leftovers.
             val staleBefore = System.currentTimeMillis() - SNAPSHOT_TTL_MS
             dir.listFiles()?.forEach { if (it != target && it.lastModified() < staleBefore) it.delete() }
-            runCatching { db.writableDatabase.rawQuery("PRAGMA wal_checkpoint(FULL)", null).close() }
-            dbFile.copyTo(target, overwrite = true)
+            val database = db.writableDatabase
+            val supportsVacuumInto = database.rawQuery("SELECT sqlite_version()", null).use {
+                it.moveToFirst()
+                val version = it.getString(0).split('.')
+                version[0].toInt() > 3 || version[0] == "3" && version[1].toInt() >= 27
+            }
+            if (supportsVacuumInto) {
+                database.execSQL("VACUUM INTO ?", arrayOf(target.path))
+            } else {
+                database.disableWriteAheadLogging()
+                database.beginTransaction()
+                try {
+                    dbFile.copyTo(target, overwrite = true)
+                    database.setTransactionSuccessful()
+                } finally {
+                    database.endTransaction()
+                }
+            }
             target
         } catch (_: Exception) {
             null
@@ -2599,20 +2654,6 @@ class Repository(private val context: Context) {
         )
     }
 
-    /** Copies an imported MMS attachment into app storage and returns its URI. */
-    private fun storeImportedImage(bytes: ByteArray, msg: SmsIeBackup.Message): String {
-        return try {
-            val dir = File(context.filesDir, "mms-import").apply { mkdirs() }
-            val safeName = msg.imageName.ifBlank { "image.${SmsIeBackup.extensionFor(msg.imageMime)}" }
-                .replace(Regex("[^A-Za-z0-9._-]"), "_")
-            val file = File(dir, "${msg.timestamp}_$safeName")
-            file.writeBytes(bytes)
-            "content://${context.packageName}.fileprovider/mms/${file.name}"
-        } catch (_: Exception) {
-            ""
-        }
-    }
-
     fun importSmsIeFrom(
         context: Context,
         uri: android.net.Uri,
@@ -2742,13 +2783,21 @@ class Repository(private val context: Context) {
                             byAddress[address] = cid
                         }
                         val transport = if (msg.isMms) MmsSupport.TRANSPORT_MMS else MmsSupport.TRANSPORT_SMS
+                        val photos = msg.images.mapNotNull { image ->
+                            val bytes = image.read()
+                            if (bytes == null && !staged.wasSkipped(image.name)) {
+                                truncated = true
+                                conflicts.count(Conflict.RECORD_UNREADABLE)
+                            }
+                            bytes?.inputStream()?.use { BackupPhotos.saveImported(context, image.mime, it) }
+                        }
                         val key = messageKey(address, msg.timestamp, msg.isMe, msg.body, transport)
-                        if (!known.add(key)) {
+                        val orderedPhotos = if (photos.isEmpty()) "" else PhotoUris.encode(photos)
+                        if (key in known || !known.add(key + orderedPhotos)) {
                             skipped++
                             conflicts.count(Conflict.ALREADY_PRESENT)
                             continue
                         }
-                        val image = msg.imageBytes
                         val row = database.insert("messages", null, ContentValues().apply {
                             put("conversation_id", cid)
                             put("body", msg.body)
@@ -2756,8 +2805,9 @@ class Repository(private val context: Context) {
                             put("is_me", if (msg.isMe) 1 else 0)
                             put("status", msg.status)
                             put("transport", transport)
-                            put("media_type", if (image != null) "image" else "text")
-                            put("media_uri", if (image != null) storeImportedImage(image, msg) else "")
+                            put("media_type", if (photos.isNotEmpty()) "image" else "text")
+                            put("media_uri", photos.firstOrNull().orEmpty())
+                            if (photos.isNotEmpty()) put("photo_uris", PhotoUris.encode(photos))
                         })
                         if (row <= 0) {
                             skipped++
@@ -2838,11 +2888,12 @@ class Repository(private val context: Context) {
             while (c.moveToNext()) addressByConvo[c.getLong(0)] = c.getString(1) ?: ""
         }
         db.readableDatabase.rawQuery(
-            "SELECT conversation_id, timestamp, is_me, body, transport FROM messages", null
+            "SELECT conversation_id, timestamp, is_me, body, transport, photo_uris FROM messages", null
         ).use { c ->
             while (c.moveToNext()) {
                 val address = addressByConvo[c.getLong(0)] ?: continue
-                keys += messageKey(address, c.getLong(1), c.getInt(2) == 1, c.getString(3) ?: "", c.getString(4) ?: "")
+                keys += messageKey(address, c.getLong(1), c.getInt(2) == 1, c.getString(3) ?: "", c.getString(4) ?: "") +
+                    c.getString(5).orEmpty()
             }
         }
         return keys
@@ -2863,6 +2914,7 @@ class Repository(private val context: Context) {
         notifyChanged()
     }
 
+    @Synchronized
     fun importDatabase(
         context: Context,
         sourceUri: android.net.Uri,
@@ -2943,6 +2995,8 @@ class Repository(private val context: Context) {
                 )
                 return ImportResult.Error("Invalid or corrupted backup file", attempts)
             }
+
+            BackupPhotos.unpack(context, tempFile)
 
             if (mode == ImportMode.MERGE) {
                 when (val merge = TransferRetry.run { mergeDatabase(tempFile, onProgress) }) {
@@ -3149,57 +3203,69 @@ class Repository(private val context: Context) {
             }
             val liveSmsIds by lazy { providerIds(android.provider.Telephony.Sms.CONTENT_URI) }
             val liveMmsIds by lazy { providerIds(android.provider.Telephony.Mms.CONTENT_URI) }
-            val existing = HashSet<String>()
-            target.rawQuery("SELECT address FROM conversations", null).use { c ->
-                while (c.moveToNext()) existing.add(c.getString(0))
+            fun membership(database: SQLiteDatabase): Map<Long, Set<String>> {
+                val rows = mutableMapOf<Long, MutableSet<String>>()
+                if (backupHasTable(database, "conversation_recipients")) {
+                    database.rawQuery("SELECT conversation_id,address FROM conversation_recipients ORDER BY rowid", null).use { c ->
+                        while (c.moveToNext()) rows.getOrPut(c.getLong(0)) { linkedSetOf() }.add(canonical(c.getString(1)))
+                    }
+                }
+                return rows
             }
+            val sourceMembers = membership(backup)
             val convoMap = HashMap<Long, Long>()
             // Newest message per live conversation, refreshed only when merged rows are newer
             val newest = HashMap<Long, Triple<Long, String, Int>>()
-            // Restored incoming messages make the conversation unread (like a fresh receive)
             val unreadBump = HashMap<Long, Int>()
             target.beginTransaction()
             try {
-                backup.rawQuery(
-                    """SELECT id,address,name,snippet,timestamp,unread_count,last_is_me,
-                       archived,pinned,draft,draft_date,deleted_at FROM conversations""", null
-                ).use { c ->
+                val targetMembers = membership(target)
+                val privateChats = mutableMapOf<String, Long>()
+                val groups = mutableMapOf<Set<String>, MutableList<Long>>()
+                target.rawQuery("SELECT id,address FROM conversations ORDER BY id", null).use { c ->
                     while (c.moveToNext()) {
-                        val address = c.getString(1)
-                        val tId: Long =
-                            if (existing.contains(address)) {
-                                conflicts.count(Conflict.CONVERSATION_MERGED)
-                                target.rawQuery("SELECT id FROM conversations WHERE address=?", arrayOf(address))
-                                    .use { q -> if (q.moveToFirst()) q.getLong(0) else -1L }
-                            } else {
-                                val mergedId = matchConversationId(target, address)
-                                if (mergedId != null) {
-                                    conflicts.count(Conflict.CONVERSATION_MERGED)
-                                    existing.add(address)
-                                    mergedId
-                                } else {
-                                    existing.add(address)
-                                    target.insert(
-                                        "conversations", null,
-                                        ContentValues().apply {
-                                            put("address", address)
-                                            put("name", c.getString(2))
-                                            put("snippet", c.getString(3))
-                                            put("timestamp", c.getLong(4))
-                                            put("unread_count", c.getInt(5))
-                                            put("last_is_me", c.getInt(6))
-                                            put("archived", c.getInt(7))
-                                            put("pinned", c.getInt(8))
-                                            put("draft", c.getString(9))
-                                            put("draft_date", c.getLong(10))
-                                            // 0: lift conversations trashed in the backup
-                                            put("deleted_at", 0)
-                                        }
-                                    )
-                                }
-                            }
-                        if (tId == -1L) continue
-                        convoMap[c.getLong(0)] = tId
+                        val id = c.getLong(0)
+                        val members = targetMembers[id].orEmpty()
+                        if (members.size > 1) groups.getOrPut(members) { mutableListOf() }.add(id)
+                        else privateChats.putIfAbsent(canonical(c.getString(1)), id)
+                    }
+                }
+                backup.rawQuery("SELECT * FROM conversations ORDER BY id", null).use { c ->
+                    val idCol = c.getColumnIndexOrThrow("id")
+                    val addrCol = c.getColumnIndexOrThrow("address")
+                    val titleCol = c.getColumnIndex("group_title")
+                    val customCol = c.getColumnIndex("group_title_custom")
+                    val mmsCol = c.getColumnIndex("group_mms")
+                    while (c.moveToNext()) {
+                        val oldId = c.getLong(idCol)
+                        val address = c.getString(addrCol)
+                        val members = sourceMembers[oldId].orEmpty()
+                        val isGroup = members.size > 1
+                        val match = if (isGroup) groups[members]?.removeFirstOrNull()
+                            else privateChats[canonical(address)] ?: privateChats.entries.firstOrNull { samePerson(it.key, address) }?.value
+                        if (match != null) {
+                            conflicts.count(Conflict.CONVERSATION_MERGED)
+                            convoMap[oldId] = match
+                            continue
+                        }
+                        val values = ContentValues().apply {
+                            put("address", address)
+                            for (name in listOf("name", "snippet", "draft")) put(name, c.getString(c.getColumnIndexOrThrow(name)))
+                            for (name in listOf("timestamp", "unread_count", "last_is_me", "archived", "pinned", "draft_date"))
+                                put(name, c.getLong(c.getColumnIndexOrThrow(name)))
+                            put("deleted_at", 0)
+                            if (isGroup && titleCol >= 0) put("group_title", c.getString(titleCol))
+                            if (isGroup && customCol >= 0) put("group_title_custom", c.getInt(customCol))
+                            if (isGroup && mmsCol >= 0) put("group_mms", c.getInt(mmsCol))
+                        }
+                        val id = target.insert("conversations", null, values)
+                        if (id <= 0) continue
+                        for (member in members.ifEmpty { setOf(canonical(address)) }) {
+                            target.execSQL("INSERT OR IGNORE INTO conversation_recipients VALUES(?,?)", arrayOf(id, member))
+                            if (isGroup) upsertParticipant(target, member)
+                        }
+                        if (!isGroup) privateChats[canonical(address)] = id
+                        convoMap[oldId] = id
                     }
                 }
 
@@ -3221,9 +3287,10 @@ class Repository(private val context: Context) {
                         val dup = target.rawQuery(
                             """SELECT 1 FROM messages WHERE conversation_id=? AND timestamp=?
                                AND is_me=? AND body=? AND transport=? AND media_type=? AND media_uri=?
-                               AND (?='sms' OR sys_id=?) LIMIT 1""",
+                               AND COALESCE(photo_uris,'')=? AND (?='sms' OR sys_id=?) LIMIT 1""",
                             arrayOf(tId.toString(), ts.toString(), isMe.toString(), body, transport,
-                                m.getString(5), m.getString(6), transport, m.getLong(8).toString())
+                                m.getString(5), m.getString(6), m.getString(LegacyBackupSchema.PHOTO_URIS_INDEX).orEmpty(),
+                                transport, m.getLong(8).toString())
                         ).use { q -> q.moveToFirst() }
                         if (dup) {
                             conflicts.count(Conflict.ALREADY_PRESENT)
@@ -3259,7 +3326,11 @@ class Repository(private val context: Context) {
                                 put("status", m.getString(4))
                                 put("media_type", m.getString(5))
                                 put("media_uri", m.getString(6))
-                                if (sysId > 0) put("photo_part_ids", m.getString(LegacyBackupSchema.PHOTO_PART_IDS_INDEX))
+                                put("photo_uris", m.getString(LegacyBackupSchema.PHOTO_URIS_INDEX))
+                                if (sysId > 0) {
+                                    put("photo_part_ids", m.getString(LegacyBackupSchema.PHOTO_PART_IDS_INDEX))
+                                    put("audio_part_ids", m.getString(LegacyBackupSchema.AUDIO_PART_IDS_INDEX))
+                                }
                                 put("reactions", m.getString(7))
                                 put("sys_id", sysId)
                                 put("transport", transport)
@@ -3463,6 +3534,31 @@ class Repository(private val context: Context) {
         SmsResultEffects(mirror = previous == "sending" && status != "failed", notifyFailed = status == "failed")
     }
 
+    suspend fun splitOversizePhotos(msg: Message): List<Message> = runOnIoAsync {
+        val photos = msg.photoUris
+        if (photos.size < 2) return@runOnIoAsync emptyList()
+        val database = db.writableDatabase
+        database.beginTransaction()
+        try {
+            val claimed = database.update("messages", ContentValues().apply {
+                put("status", "sending")
+                put("sms_error", 0)
+                put("media_uri", photos.first())
+                put("photo_uris", PhotoUris.encode(photos.take(1)))
+                putNull("photo_part_ids")
+            }, "id=? AND status='failed' AND is_me=1 AND deleted_at=0 AND sms_error=?",
+                arrayOf(msg.id.toString(), MmsSupport.PHOTOS_TOO_LARGE.toString()))
+            if (claimed == 0) return@runOnIoAsync emptyList()
+            val first = msg.copy(status = "sending", smsError = 0, imagePartIds = emptyList(),
+                storedPhotoUris = photos.take(1), mediaUri = photos.first())
+            val rows = listOf(first) + photos.drop(1).map { sendPhotos(msg.conversationId, listOf(it), "", msg.subId) }
+            database.setTransactionSuccessful()
+            rows
+        } finally {
+            database.endTransaction()
+        }
+    }
+
     suspend fun claimFailedSend(id: Long, simId: Int): Boolean = runOnIoAsync {
         val changed = db.writableDatabase.update("messages", ContentValues().apply {
             put("status", "sending")
@@ -3476,7 +3572,7 @@ class Repository(private val context: Context) {
     suspend fun messageByIdSuspend(messageId: Long): Message? = runOnIoAsync {
         var found: Message? = null
         db.readableDatabase.rawQuery(
-            """SELECT conversation_id,body,timestamp,is_me,status,media_type,media_uri,reactions,sub_id,recipient_sends,sms_error,photo_part_ids,transport
+            """SELECT conversation_id,body,timestamp,is_me,status,media_type,media_uri,reactions,sub_id,recipient_sends,sms_error,photo_part_ids,transport,photo_uris,audio_part_ids
                FROM messages WHERE id=?""",
             arrayOf(messageId.toString())
         ).use { c ->
@@ -3494,7 +3590,9 @@ class Repository(private val context: Context) {
                 recipientSends = RecipientSend.decode(c.getString(9)),
                 smsError = c.getInt(10),
                 imagePartIds = decodePhotoPartIds(c.getString(11)),
-                transport = c.getString(12)
+                transport = c.getString(12),
+                storedPhotoUris = PhotoUris.decode(c.getString(13)),
+                audioPartIds = decodePhotoPartIds(c.getString(14))
             )
         }
         found
@@ -4143,11 +4241,51 @@ class Repository(private val context: Context) {
     private fun decodePhotoPartIds(value: String?): List<Long> =
         value.orEmpty().split(',').mapNotNull { it.toLongOrNull()?.takeIf { id -> id > 0 } }
 
+    private fun resolveMmsConversation(message: MmsProviderReader.Message, address: String, database: SQLiteDatabase): Long {
+        val destinations = message.destinations.map(::canonical).filter(String::isNotBlank).toSet()
+        val own = if (message.isMe) emptySet() else SimCards.load(context)
+            .filter { message.subId < 0 || it.subscriptionId == message.subId }
+            .mapNotNull { it.number }.map(::canonical).toSet()
+        val members = if (message.isMe) destinations else (destinations - own) + address
+        if (members.size > 1 && (message.isMe || own.isNotEmpty() || destinations.size > 1 || message.providerGroup)) {
+            val groups = mutableMapOf<Long, MutableSet<String>>()
+            database.rawQuery("""SELECT r.conversation_id,r.address FROM conversation_recipients r
+                JOIN conversations c ON c.id=r.conversation_id WHERE c.deleted_at=0 AND
+                r.conversation_id IN (SELECT conversation_id FROM conversation_recipients GROUP BY conversation_id HAVING count(*)>1)
+                ORDER BY c.group_mms DESC,c.id ASC""", null).use { cursor ->
+                while (cursor.moveToNext()) groups.getOrPut(cursor.getLong(0)) { mutableSetOf() }.add(canonical(cursor.getString(1)))
+            }
+            GroupMmsRouting.match(groups, members, address, !message.isMe && own.isEmpty())?.let { return it }
+            if (message.isMe || own.isNotEmpty()) {
+                val group = database.insertOrThrow("conversations", null, ContentValues().apply {
+                    put("address", address)
+                    put("name", contactNameFor(address) ?: address)
+                })
+                for (member in members) {
+                    upsertParticipant(database, member, message.subId)
+                    database.execSQL("INSERT OR IGNORE INTO conversation_recipients VALUES(?,?)", arrayOf(group, member))
+                }
+                ensureGroupTitle(group)
+                return group
+            }
+        }
+        val privateId = database.rawQuery("""SELECT c.id FROM conversations c WHERE c.address=? AND c.deleted_at=0
+            AND (SELECT count(*) FROM conversation_recipients WHERE conversation_id=c.id)<=1 ORDER BY c.id LIMIT 1""",
+            arrayOf(address)).use { if (it.moveToFirst()) it.getLong(0) else null }
+        if (privateId != null) return privateId
+        val id = database.insertOrThrow("conversations", null, ContentValues().apply {
+            put("address", address)
+            put("name", contactNameFor(address) ?: address)
+        })
+        database.execSQL("INSERT OR IGNORE INTO conversation_recipients VALUES(?,?)", arrayOf(id, address))
+        return id
+    }
+
     private fun importProviderMms(): List<MmsSupport.InboundMms> {
         val existing = mutableSetOf<Long>()
         db.readableDatabase.rawQuery(
             """SELECT sys_id FROM messages WHERE transport='mms' AND sys_id>0
-                AND NOT (photo_part_ids IS NULL AND media_type='image' AND is_me=0
+                AND NOT ((audio_part_ids IS NULL OR (photo_part_ids IS NULL AND media_type='image')) AND is_me=0
                          AND body LIKE '%additional/unsupported attachment(s) not displayed]')""", null)
             .use { cursor -> while (cursor.moveToNext()) existing.add(cursor.getLong(0)) }
         val imported = mutableListOf<MmsSupport.InboundMms>()
@@ -4172,16 +4310,10 @@ class Repository(private val context: Context) {
                         ).use { if (it.moveToFirst()) it.getLong(0) to it.getString(1) else null }
                         if (existingRow == null) {
                             val address = canonical(message.address).ifEmpty { message.address }
-                            // Same routing as an inbound SMS: a 1:1 with the
-                            // sender wins, otherwise the group they are in, and
-                            // only when exactly one is possible.
-                            val cid = conversationForInboundBlocking(address)
-                                ?: database.insertOrThrow(
-                                    "conversations", null, ContentValues().apply {
-                                        put("address", address)
-                                        put("name", contactNameFor(address) ?: address)
-                                    }
-                                )
+                            val kind = if (message.isMe) InboundKind.NORMAL else InboundIngest.classify(
+                                isAddressBlocked(address), message.content.caption, settings.blockedKeywords)
+                            val cid = if (kind == InboundKind.NORMAL) resolveMmsConversation(message, address, database)
+                                else getOrCreateConversationBlocking(address, subId = message.subId, kind = kind, privateOnly = true)
                             val localMessageId = database.insertOrThrow("messages", null, ContentValues().apply {
                                 put("conversation_id", cid)
                                 put("body", message.content.body)
@@ -4191,20 +4323,33 @@ class Repository(private val context: Context) {
                                 put("sys_id", message.id)
                                 put("transport", MmsSupport.TRANSPORT_MMS)
                                 put("sub_id", message.subId)
-                                put("media_type", if (message.content.imageId == null) "text" else "image")
+                                put("media_type", when {
+                                    message.content.imageId != null -> "image"
+                                    message.content.audioIds.isNotEmpty() -> "audio"
+                                    else -> "text"
+                                })
+                                put("audio_part_ids", message.content.audioIds.joinToString(","))
+                                if (kind == InboundKind.BLOCKED_KEYWORD) {
+                                    put("deleted_at", System.currentTimeMillis())
+                                    put("blocked_reason", TrashReason.BLOCKED_KEYWORD)
+                                }
                                 put("photo_part_ids", message.content.imageIds.joinToString(","))
                                 put("media_uri", message.content.imageId?.let { "content://mms/part/$it" } ?: "")
                                 put("address", if (message.isMe) "" else address)
                             })
-                            if (!message.isMe && !message.read && !isConversationVisible(cid)) database.execSQL(
+                            if (kind == InboundKind.BLOCKED_NUMBER) database.execSQL(
+                                "UPDATE conversations SET blocked=1,unread_count=0,blocked_at=CASE WHEN blocked_at>0 THEN blocked_at ELSE ? END WHERE id=?",
+                                arrayOf(System.currentTimeMillis(), cid)
+                            )
+                            if (!message.isMe && kind == InboundKind.NORMAL && !message.read && !isConversationVisible(cid)) database.execSQL(
                                 "UPDATE conversations SET unread_count=unread_count+1 WHERE id=?", arrayOf(cid)
                             )
                             refreshed.add(cid)
                             upsertParticipant(database, address, message.subId)
-                            if (!message.isMe) imported.add(
+                            if (!message.isMe && kind == InboundKind.NORMAL) imported.add(
                                 MmsSupport.InboundMms(
                                     address,
-                                    message.content.body,
+                                    audioDescription(message.content.body, message.content.audioIds.isNotEmpty() && message.content.imageId == null),
                                     message.timestamp,
                                     imageUri = message.content.imageId?.let { "content://mms/part/$it" },
                                     conversationId = cid,
@@ -4230,6 +4375,17 @@ class Repository(private val context: Context) {
                                     arrayOf(message.id.toString(), oldUri))
                                 if (updated > 0) refreshed.add(conversationId)
                             }
+                            if (!message.isMe) {
+                                val updated = database.update("messages", ContentValues().apply {
+                                    put("audio_part_ids", message.content.audioIds.joinToString(","))
+                                    if (message.content.audioIds.isNotEmpty()) {
+                                        put("body", message.content.body)
+                                        if (photos.isEmpty()) put("media_type", "audio")
+                                    }
+                                }, "transport='mms' AND sys_id=? AND audio_part_ids IS NULL",
+                                    arrayOf(message.id.toString()))
+                                if (updated > 0) refreshed.add(conversationId)
+                            }
                             linked++
                             MmsTrace.i(TRACE, "provider MMS row=${message.id} already present, skipped")
                         }
@@ -4243,7 +4399,7 @@ class Repository(private val context: Context) {
             MmsTrace.w(TRACE, "MMS import incomplete after $offered row(s); retry on next sync", e)
         }
         refreshed.forEach { refreshConversationSnippetFor(it) }
-        if (linked > 0 && refreshed.isNotEmpty()) notifyChanged()
+        if (refreshed.isNotEmpty()) notifyChanged()
         MmsTrace.i(TRACE, "MMS import done: $offered offered, $imported.size imported, $linked already present")
         return imported
     }
@@ -4409,7 +4565,8 @@ class Repository(private val context: Context) {
         if (firstRun) {
             val convos = mutableListOf<Triple<Long, String, String>>()
             db.readableDatabase.rawQuery(
-                "SELECT id, address, name FROM conversations", null
+                """SELECT id, address, name FROM conversations c
+                   WHERE (SELECT COUNT(*) FROM conversation_recipients r WHERE r.conversation_id=c.id) <= 1""", null
             ).use { c ->
                 while (c.moveToNext()) {
                     convos.add(Triple(c.getLong(0), c.getString(1), c.getString(2)))
