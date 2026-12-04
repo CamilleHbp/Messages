@@ -166,7 +166,7 @@ object SendReqBuilder {
     /** Body index of the SMIL part, which is expected to lead. */
     const val SMIL_PART_INDEX = 0
 
-    const val TEXT_PART_NAME = "text"
+    const val TEXT_PART_NAME = "text.txt"
 
     /**
      * Parts a body for [caption] holds: the attachment, the SMIL, and the
@@ -237,27 +237,25 @@ object SendReqBuilder {
 
     private fun nextNonce(): Long = nonce.incrementAndGet()
 
-    private fun mediaPart(attachment: FittedAttachment) = PduPart().apply {
-        contentType = ContentTypes.normalize(attachment.mimeType)
-        name = mediaPartName(contentType!!)
-        contentId = "<$name>"
-        data = attachment.bytes
+    private fun namedPart(type: String, filename: String, bytes: ByteArray) = PduPart().apply {
+        contentType = type
+        name = filename
+        contentLocation = filename
+        contentId = "<${filename.substringBeforeLast('.')}>"
+        data = bytes
     }
 
-    private fun textPart(caption: String) = PduPart().apply {
-        contentType = TEXT_CONTENT_TYPE
-        name = TEXT_PART_NAME
-        contentId = "<$name>"
-        charset = CharacterSets.UTF_8
-        data = caption.toByteArray(Charsets.UTF_8)
+    private fun mediaPart(attachment: FittedAttachment): PduPart {
+        val type = ContentTypes.normalize(attachment.mimeType)
+        return namedPart(type, mediaPartName(type), attachment.bytes)
     }
 
-    private fun smilPart(data: ByteArray) = PduPart().apply {
-        contentType = PduPart.APP_SMIL
-        name = PduPart.DEFAULT_SMIL_NAME
-        contentId = "<${PduPart.DEFAULT_SMIL_NAME}>"
-        this.data = data
-    }
+    private fun textPart(caption: String) =
+        namedPart(TEXT_CONTENT_TYPE, TEXT_PART_NAME, caption.toByteArray(Charsets.UTF_8)).apply {
+            charset = CharacterSets.UTF_8
+        }
+
+    private fun smilPart(data: ByteArray) = namedPart(PduPart.APP_SMIL, PduPart.DEFAULT_SMIL_NAME, data)
 
     /**
      * The name the attachment part is written and referred to under.
@@ -267,6 +265,8 @@ object SendReqBuilder {
      * generic placeholder.
      */
     private fun mediaPartName(contentType: String): String = when {
+        contentType == "image/jpeg" -> "image.jpg"
+        contentType == "image/png" -> "image.png"
         ContentTypes.isImage(contentType) -> "image"
         ContentTypes.isVideo(contentType) -> "video"
         ContentTypes.isAudio(contentType) -> "audio"
