@@ -17,8 +17,8 @@ android {
         applicationId = "com.anindra.messages"
         minSdk = 29
         targetSdk = 36
-        versionCode = 54
-        versionName = "1.0.30-camille.21"
+        versionCode = 55
+        versionName = "1.0.30-camille.22"
     }
 
     // RELEASE_KEYSTORE lets a throwaway key stand in for a side build without
