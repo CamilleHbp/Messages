@@ -60,7 +60,7 @@ private const val IMPORT_PROGRESS_EVERY = 250
 /** Tag for the MMS provider-import trace; see com.anindra.messages.sms.MmsTrace. */
 private const val TRACE = "MmsImport"
 
-private const val DB_VERSION = 30
+private const val DB_VERSION = 31
 private const val PREFS_NAME = "messages_schema"
 private const val PREF_HEAL_APPLIED = "heal_v1_applied"
 
@@ -148,6 +148,7 @@ class Db(context: Context) :
         db.execSQL("ALTER TABLE messages ADD COLUMN address TEXT NOT NULL DEFAULT ''")
         db.execSQL("ALTER TABLE conversations ADD COLUMN composer TEXT NOT NULL DEFAULT ''")
         db.execSQL("ALTER TABLE messages ADD COLUMN recipient_sends TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE messages ADD COLUMN sms_error INTEGER NOT NULL DEFAULT 0")
         createConversationRecipients(db)
         createMessageProviderIds(db)
     }
@@ -332,6 +333,7 @@ class Db(context: Context) :
         }
         if (oldVersion < 30) db.execSQL("ALTER TABLE messages ADD COLUMN recipient_sends TEXT NOT NULL DEFAULT ''")
         if (oldVersion < 29) db.execSQL("ALTER TABLE conversations ADD COLUMN composer TEXT NOT NULL DEFAULT ''")
+        if (oldVersion < 31) db.execSQL("ALTER TABLE messages ADD COLUMN sms_error INTEGER NOT NULL DEFAULT 0")
         if (oldVersion < 28) {
             // A group name the user typed must survive, while the default name
             // should grow when a member is added. Track which is which; existing
@@ -655,7 +657,7 @@ class Repository(private val context: Context) {
         val out = mutableListOf<Message>()
         db.readableDatabase.rawQuery(
             """SELECT id,body,timestamp,is_me,status,media_type,media_uri,reactions,locked,sub_id,
-               transport,delivered_at,address,recipient_sends FROM messages
+               transport,delivered_at,address,recipient_sends,sms_error FROM messages
                WHERE conversation_id=? AND deleted_at=0 ORDER BY timestamp DESC LIMIT ? OFFSET ?""",
             arrayOf(conversationId.toString(), limit.toString(), offset.toString())
         ).use { c ->
@@ -676,7 +678,8 @@ class Repository(private val context: Context) {
                         transport = c.getString(10),
                         deliveredAt = c.getLong(11),
                         address = c.getString(12).orEmpty(),
-                        recipientSends = RecipientSend.decode(c.getString(13))
+                        recipientSends = RecipientSend.decode(c.getString(13)),
+                        smsError = c.getInt(14)
                     )
                 )
             }
@@ -1867,15 +1870,15 @@ class Repository(private val context: Context) {
         true
     }
 
-    fun markMessageStatusSuspend(messageId: Long, status: String) {
+    fun markMessageStatusSuspend(messageId: Long, status: String, smsError: Int = 0) {
         if (status == "delivered") {
             db.writableDatabase.execSQL(
-                "UPDATE messages SET status=?, delivered_at=? WHERE id=?",
+                "UPDATE messages SET status=?, delivered_at=?, sms_error=0 WHERE id=?",
                 arrayOf<Any?>(status, System.currentTimeMillis(), messageId)
             )
         } else {
             db.writableDatabase.execSQL(
-                "UPDATE messages SET status=? WHERE id=?", arrayOf<Any?>(status, messageId)
+                "UPDATE messages SET status=?, sms_error=? WHERE id=?", arrayOf<Any?>(status, smsError, messageId)
             )
         }
         notifyChanged()
@@ -2132,7 +2135,14 @@ class Repository(private val context: Context) {
         out
     }
 
-    fun addScheduledMessage(address: String, body: String, timestamp: Long, conversationId: Long, subId: Int): Long {
+    fun addScheduledMessage(
+        address: String,
+        body: String,
+        timestamp: Long,
+        conversationId: Long,
+        subId: Int,
+        armAlarm: (Long) -> Unit = {}
+    ): Long {
         require(address.isNotBlank()) { "Address must not be blank" }
         require(body.isNotBlank()) { "Message body must not be blank" }
         require(body.length <= 1600) { "Message body exceeds 1600 characters" }
@@ -2144,7 +2154,16 @@ class Repository(private val context: Context) {
             put("conversation_id", conversationId)
             put("sub_id", subId)
         }
-        val id = db.writableDatabase.insertOrThrow("scheduled_messages", null, cv)
+        val database = db.writableDatabase
+        database.beginTransaction()
+        val id = try {
+            val inserted = database.insertOrThrow("scheduled_messages", null, cv)
+            armAlarm(inserted)
+            database.setTransactionSuccessful()
+            inserted
+        } finally {
+            database.endTransaction()
+        }
         notifyChanged()
         return id
     }
@@ -2155,6 +2174,10 @@ class Repository(private val context: Context) {
     }
 
     suspend fun scheduledMessageById(id: Long): ScheduledMessage? = runOnIoAsync {
+        scheduledMessageByIdBlocking(id)
+    }
+
+    private fun scheduledMessageByIdBlocking(id: Long): ScheduledMessage? =
         db.readableDatabase.rawQuery(
             "SELECT id,address,body,timestamp,conversation_id,sub_id FROM scheduled_messages WHERE id=?",
             arrayOf(id.toString())
@@ -2169,17 +2192,54 @@ class Repository(private val context: Context) {
                 subId = c.getInt(5)
             )
         }
+
+    suspend fun claimScheduledMessage(
+        id: Long,
+        dueAt: Long? = null
+    ): Pair<ScheduledMessage, Message>? = runOnIoAsync {
+        val database = db.writableDatabase
+        // Claim and create the outgoing row together: alarm delivery and Send now
+        // must never hand the same scheduled message to the radio twice.
+        database.beginTransaction()
+        val claimed = try {
+            val row = scheduledMessageByIdBlocking(id) ?: return@runOnIoAsync null
+            if (dueAt != null && row.timestamp > dueAt) return@runOnIoAsync null
+            val stored = sendText(row.conversationId, row.body, row.subId)
+                ?: error("Could not store scheduled message $id")
+            check(database.delete("scheduled_messages", "id=?", arrayOf(id.toString())) == 1)
+            database.setTransactionSuccessful()
+            row to stored
+        } finally {
+            database.endTransaction()
+        }
+        notifyChanged()
+        claimed
     }
 
-    fun updateScheduledMessage(id: Long, timestamp: Long) {
+    fun updateScheduledMessage(
+        id: Long,
+        timestamp: Long,
+        armAlarm: (ScheduledMessage) -> Unit = {}
+    ) {
         require(timestamp > System.currentTimeMillis()) { "Scheduled time must be in the future" }
-        val updated = db.writableDatabase.update(
-            "scheduled_messages",
-            ContentValues().apply { put("timestamp", timestamp) },
-            "id=?",
-            arrayOf(id.toString())
-        )
-        require(updated > 0) { "No scheduled message with id $id" }
+        val database = db.writableDatabase
+        database.beginTransaction()
+        try {
+            val row = scheduledMessageByIdBlocking(id) ?: error("No scheduled message with id $id")
+            val updated = database.update(
+                "scheduled_messages",
+                ContentValues().apply { put("timestamp", timestamp) },
+                "id=?",
+                arrayOf(id.toString())
+            )
+            require(updated > 0) { "No scheduled message with id $id" }
+            // Replacing the alarm before committing keeps a failed permission
+            // check from changing the visible time or consuming the old alarm.
+            armAlarm(row.copy(timestamp = timestamp))
+            database.setTransactionSuccessful()
+        } finally {
+            database.endTransaction()
+        }
         notifyChanged()
     }
 
@@ -3310,7 +3370,7 @@ class Repository(private val context: Context) {
     suspend fun messageByIdSuspend(messageId: Long): Message? = runOnIoAsync {
         var found: Message? = null
         db.readableDatabase.rawQuery(
-            """SELECT conversation_id,body,timestamp,is_me,status,media_type,media_uri,reactions,sub_id,recipient_sends
+            """SELECT conversation_id,body,timestamp,is_me,status,media_type,media_uri,reactions,sub_id,recipient_sends,sms_error
                FROM messages WHERE id=?""",
             arrayOf(messageId.toString())
         ).use { c ->
@@ -3325,7 +3385,8 @@ class Repository(private val context: Context) {
                 mediaUri = c.getString(6),
                 reactions = parseReactions(c.getString(7)),
                 subId = c.getInt(8),
-                recipientSends = RecipientSend.decode(c.getString(9))
+                recipientSends = RecipientSend.decode(c.getString(9)),
+                smsError = c.getInt(10)
             )
         }
         found
