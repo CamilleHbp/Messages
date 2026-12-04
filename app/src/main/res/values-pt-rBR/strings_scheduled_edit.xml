@@ -1,0 +1,5 @@
+<resources>
+    <string name="scheduled_edit_message">Editar mensagem agendada</string>
+    <string name="scheduled_add_photos">Adicionar fotos</string>
+    <string name="scheduled_changed">O agendamento mudou. Abra a mensagem novamente para editar a versão atual.</string>
+</resources>

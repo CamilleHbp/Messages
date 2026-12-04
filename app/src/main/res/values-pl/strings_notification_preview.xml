@@ -1,0 +1,6 @@
+<resources>
+    <string name="notification_preview_title">Podgląd powiadomień</string>
+    <string name="notification_preview_full">Nadawca i wiadomość</string>
+    <string name="notification_preview_sender">Tylko nadawca</string>
+    <string name="notification_preview_hidden">Ukryj nadawcę i wiadomość</string>
+</resources>

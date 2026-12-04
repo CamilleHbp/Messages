@@ -1,0 +1,6 @@
+<resources>
+    <string name="notification_preview_title">Benachrichtigungsvorschau</string>
+    <string name="notification_preview_full">Absender und Nachricht</string>
+    <string name="notification_preview_sender">Nur Absender</string>
+    <string name="notification_preview_hidden">Absender und Nachricht ausblenden</string>
+</resources>

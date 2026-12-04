@@ -11,4 +11,14 @@
          - strings_contact.xml: contact details, block dialogs
          - strings_components.xml: shared components, time formats
          Translators: add new files like values-es/, values-fr/, etc. -->
+    <string name="retry_smaller_photos">Mit kleineren Fotos erneut versuchen</string>
+    <string name="sms_error_limit_exceeded">Nachricht nicht gesendet: Übertragungslimit erreicht</string>
+    <string name="sms_error_fixed_dialing">Nachricht nicht gesendet: Durch Rufnummernbeschränkung blockiert</string>
+    <string name="sms_error_short_code_not_allowed">Nachricht nicht gesendet. Bitte den Premium-SMS-Zugriff überprüfen</string>
+    <string name="sms_error_encoding">Nachricht nicht gesendet: Der Text konnte nicht verarbeitet werden</string>
+    <string name="sms_error_network_rejected">Nachricht nicht gesendet: Das Netzwerk hat sie abgelehnt</string>
+    <string name="sms_error_service_center">Nachricht nicht gesendet. Bitte die SMSC-Nummer überprüfen</string>
+    <string name="sms_error_sim_missing">Nachricht nicht gesendet: Keine SIM-Karte gefunden</string>
+    <string name="message_send_retry_later">Nachricht nicht gesendet. Bitte später erneut versuchen</string>
+    <string name="mms_unknown_recipients">Ursprüngliche Empfänger unbekannt. Erstelle eine Nachricht und wähle die Empfänger.</string>
 </resources>

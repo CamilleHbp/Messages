@@ -1,0 +1,5 @@
+<resources>
+    <string name="scheduled_edit_message">Изменить запланированное сообщение</string>
+    <string name="scheduled_add_photos">Добавить фото</string>
+    <string name="scheduled_changed">Расписание изменилось. Откройте сообщение заново, чтобы изменить текущую версию.</string>
+</resources>

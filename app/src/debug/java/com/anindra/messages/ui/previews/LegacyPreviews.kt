@@ -120,6 +120,7 @@ private fun ScheduledRowPreview() {
             body = "See you at 6",
             timestamp = SAMPLE_TS,
             onOpenChat = {},
+            onEdit = {},
             onReschedule = {},
             onCancel = {}
         )
@@ -129,6 +130,7 @@ private fun ScheduledRowPreview() {
             body = "Reminder: pay the bill",
             timestamp = SAMPLE_TS_OLD,
             onOpenChat = {},
+            onEdit = {},
             onReschedule = {},
             onCancel = {}
         )

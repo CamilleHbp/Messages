@@ -24,6 +24,7 @@ object MmsSupport {
     fun acceptsTextChunk(currentBytes: Int, nextBytes: Int): Boolean =
         currentBytes in 0..MAX_TEXT_BYTES && nextBytes in 0..(MAX_TEXT_BYTES - currentBytes)
 
+    const val UNKNOWN_RECIPIENTS = -7
     const val NO_ELIGIBLE_RECIPIENTS = -1
     const val PHOTOS_TOO_LARGE = -2
 

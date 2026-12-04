@@ -44,6 +44,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.anindra.messages.AppViewModel
 import com.anindra.messages.R
+import com.anindra.messages.ui.NotificationPreviewDialog
+import com.anindra.messages.ui.label
 import com.anindra.messages.ui.AppLockVerdict
 import com.anindra.messages.ui.verifyForAppLockChange
 import com.anindra.messages.data.RetentionPolicy
@@ -85,6 +87,7 @@ fun AdvancedSettingsScreen(
     var actionReply by remember(revision) { mutableStateOf(vm.settings.notifActionReply) }
     var actionMarkRead by remember(revision) { mutableStateOf(vm.settings.notifActionMarkRead) }
     var actionDelete by remember(revision) { mutableStateOf(vm.settings.notifActionDelete) }
+    var previewDialog by remember { mutableStateOf(false) }
     var retentionDaysDialog by remember { mutableStateOf(false) }
     var daysTarget by remember { mutableStateOf("") }
     var retentionOn by remember(revision) { mutableStateOf(vm.settings.retentionEnabled) }
@@ -256,6 +259,12 @@ fun AdvancedSettingsScreen(
                     }
                 )
                 SettingsRow(
+                    title = stringResource(R.string.notification_preview_title),
+                    subtitle = stringResource(vm.settings.notificationPreview.label),
+                    enabled = !vm.settings.privacyModeEnabled,
+                    onClick = { previewDialog = true }
+                )
+                SettingsRow(
                     title = stringResource(R.string.settings_notif_action_reply_title),
                     subtitle = stringResource(R.string.settings_notif_action_reply_subtitle),
                     checked = actionReply,
@@ -406,6 +415,10 @@ fun AdvancedSettingsScreen(
             onHandled = onSearchRowHandled
         )
       }
+    }
+
+    if (previewDialog) {
+        NotificationPreviewDialog(vm.settings.notificationPreview, vm::setNotificationPreview) { previewDialog = false }
     }
 
     if (retentionDaysDialog) {

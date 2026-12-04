@@ -112,6 +112,17 @@ class ManifestShareIntentFilterTest {
         )
     }
 
+    @Test
+    fun acceptsSingleAndMultipleContactShares() {
+        val formats = setOf("text/x-vcard", "text/vcard", "text/directory", "application/vcard", "application/x-vcard")
+        for (action in listOf("SEND", "SEND_MULTIPLE")) {
+            val types = filterMatchesAction(mainActivityFilters(), "android.intent.action.$action")
+                .flatMap { it.mimeTypeValues() }.toSet()
+            assertTrue(types.containsAll(formats))
+            assertTrue("*/*" !in types)
+        }
+    }
+
     private fun locateManifest(): File {
         val rel = "app/src/main/AndroidManifest.xml"
         val start = System.getProperty("user.dir") ?: "."

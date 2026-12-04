@@ -11,4 +11,14 @@
          - strings_contact.xml: contact details, block dialogs
          - strings_components.xml: shared components, time formats
          Translators: add new files like values-es/, values-fr/, etc. -->
+    <string name="retry_smaller_photos">Повторить с уменьшенными фото</string>
+    <string name="sms_error_limit_exceeded">Невозможно отправить сообщение: достигнуто ограничение отправки</string>
+    <string name="sms_error_fixed_dialing">Невозможно отправить сообщение: заблокировано списком фиксированного набора номеров</string>
+    <string name="sms_error_short_code_not_allowed">Невозможно отправить сообщение: проверьте доступ к премиум-SMS</string>
+    <string name="sms_error_encoding">Невозможно отправить сообщение: ошибка при обработке текста</string>
+    <string name="sms_error_network_rejected">Невозможно отправить сообщение: сеть отклонила его</string>
+    <string name="sms_error_service_center">Невозможно отправить сообщение: проверьте номер центра SMS</string>
+    <string name="sms_error_sim_missing">Невозможно отправить сообщение: SIM-карта не найдена</string>
+    <string name="message_send_retry_later">Невозможно отправить сообщение: повторите попытку позже</string>
+    <string name="mms_unknown_recipients">Исходные получатели неизвестны. Создайте сообщение и выберите получателей.</string>
 </resources>

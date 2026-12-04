@@ -69,7 +69,8 @@ class PendingMediaWiringTest {
     fun eachPictureCanBeRemovedBeforeSending() {
         assertTrue(
             "each staged picture must offer a remove control",
-            Regex("visibleMedia\\.forEach[\\s\\S]{0,1200}?pendingMedia\\.remove\\(uri\\)").containsMatchIn(chat),
+            chat.substringAfter("visibleMedia.forEachIndexed").substringBefore("val chatAddress")
+                .contains("pendingMedia.remove(uri)"),
         )
     }
 

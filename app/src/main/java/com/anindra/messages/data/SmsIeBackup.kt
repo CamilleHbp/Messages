@@ -208,7 +208,7 @@ object LegacyBackupSchema {
      * The order matters: the caller reads these positionally and the original
      * query put transport last, so the order here is locked, sub_id, transport.
      */
-    private val OPTIONAL = listOf("locked" to "0", "sub_id" to "-1", "transport" to "'sms'", "photo_part_ids" to "NULL", "photo_uris" to "NULL", "audio_part_ids" to "NULL", "sms_error" to "0", "mms_http_status" to "0", "rich_parts" to "NULL")
+    private val OPTIONAL = listOf("locked" to "0", "sub_id" to "-1", "transport" to "'sms'", "photo_part_ids" to "NULL", "photo_uris" to "NULL", "audio_part_ids" to "NULL", "sms_error" to "0", "mms_http_status" to "0", "rich_parts" to "NULL", "mms_recipients" to "NULL")
 
     /** Always present, in the order the caller reads them. */
     private val REQUIRED =
@@ -257,6 +257,7 @@ object LegacyBackupSchema {
     const val PHOTO_URIS_INDEX = 13
     const val SMS_ERROR_INDEX = 15
     const val MMS_HTTP_STATUS_INDEX = 16
+    const val MMS_RECIPIENTS_INDEX = 18
     const val RICH_PARTS_INDEX = 17
     const val AUDIO_PART_IDS_INDEX = 14
 }

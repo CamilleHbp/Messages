@@ -1,0 +1,5 @@
+<resources>
+    <string name="scheduled_edit_message">Geplante Nachricht bearbeiten</string>
+    <string name="scheduled_add_photos">Fotos hinzufügen</string>
+    <string name="scheduled_changed">Die Planung wurde geändert. Öffne die Nachricht erneut, um die aktuelle Version zu bearbeiten.</string>
+</resources>

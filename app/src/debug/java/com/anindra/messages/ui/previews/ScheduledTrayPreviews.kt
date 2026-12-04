@@ -28,5 +28,12 @@ private fun ScheduledTraySheetPreview() {
 @PreviewLightDark
 @Composable
 private fun ScheduledMessageActionsPreview() {
-    MessagesTheme { ScheduledMessageActions(sampleScheduled(1, "+15551230001", "See you at six"), {}, {}, {}, {}) }
+    MessagesTheme { ScheduledMessageActions(sampleScheduled(1, "+15551230001", "See you at six"), {}, {}, {}, {}, {}) }
+}
+
+@PreviewLightDark
+@Composable
+private fun ScheduledEditorPreview() {
+    MessagesTheme { ScheduledEditor(sampleScheduled(1, "+15551230001", "See you at six"), { _, _ -> null },
+        { _, _ -> com.anindra.messages.data.ScheduledEditResult.SAVED }, {}) }
 }

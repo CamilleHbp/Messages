@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Search
@@ -83,6 +84,7 @@ fun ScheduledMessagesScreen(
     var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     val context = LocalContext.current
+    var contentEdit by rememberSaveable { mutableStateOf<ScheduledMessage?>(null) }
     var editing by remember { mutableStateOf<ScheduledMessage?>(null) }
 
     val contacts by vm.contacts.collectAsState()
@@ -186,6 +188,7 @@ fun ScheduledMessagesScreen(
                             body = sm.previewText(LocalContext.current),
                             timestamp = sm.timestamp,
                             onOpenChat = { onOpenChat(sm.conversationId) },
+                            onEdit = { contentEdit = sm },
                             onReschedule = { editing = sm },
                             onCancel = { vm.cancelScheduledMessage(sm.id) }
                         )
@@ -196,6 +199,7 @@ fun ScheduledMessagesScreen(
     }
     }
 
+    contentEdit?.let { ScheduledEditor(it, vm::scheduledThumbnail, vm::saveScheduledEdit) { contentEdit = null } }
     editing?.let { sm ->
         ReschedulePicker(
             timestamp = sm.timestamp,
@@ -217,6 +221,7 @@ internal fun ScheduledRow(
     body: String,
     timestamp: Long,
     onOpenChat: () -> Unit,
+    onEdit: () -> Unit,
     onReschedule: () -> Unit,
     onCancel: () -> Unit
 ) {
@@ -261,6 +266,10 @@ internal fun ScheduledRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+            }
+            IconButton(onClick = onEdit, modifier = Modifier.size(A11y.touchTarget(32.dp))) {
+                Icon(Icons.Rounded.Edit, stringResource(R.string.scheduled_edit_message),
+                    modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             IconButton(
                 onClick = onReschedule,

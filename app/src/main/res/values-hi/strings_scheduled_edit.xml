@@ -1,0 +1,5 @@
+<resources>
+    <string name="scheduled_edit_message">निर्धारित संदेश संपादित करें</string>
+    <string name="scheduled_add_photos">फ़ोटो जोड़ें</string>
+    <string name="scheduled_changed">निर्धारित संदेश बदल गया है। नया संस्करण संपादित करने के लिए इसे फिर खोलें।</string>
+</resources>

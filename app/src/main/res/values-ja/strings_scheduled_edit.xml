@@ -1,0 +1,5 @@
+<resources>
+    <string name="scheduled_edit_message">送信予約したメッセージを編集</string>
+    <string name="scheduled_add_photos">写真を追加</string>
+    <string name="scheduled_changed">予約が変更されました。もう一度開いて最新版を編集してください。</string>
+</resources>

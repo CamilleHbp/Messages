@@ -11,4 +11,14 @@
          - strings_contact.xml: contact details, block dialogs
          - strings_components.xml: shared components, time formats
          Translators: add new files like values-es/, values-fr/, etc. -->
+    <string name="retry_smaller_photos">더 작은 사진으로 다시 시도</string>
+    <string name="sms_error_limit_exceeded">메시지 전송 실패: 전송 한도 도달</string>
+    <string name="sms_error_fixed_dialing">메시지 전송 실패: 발신 허용 번호(FDN)에 의해 차단됨</string>
+    <string name="sms_error_short_code_not_allowed">메시지 전송 실패. 프리미엄 SMS 액세스를 확인하세요</string>
+    <string name="sms_error_encoding">메시지 전송 실패: 텍스트를 처리할 수 없음</string>
+    <string name="sms_error_network_rejected">메시지 전송 실패: 네트워크에서 거부됨</string>
+    <string name="sms_error_service_center">메시지 전송 실패. SMS 센터 번호를 확인하세요</string>
+    <string name="sms_error_sim_missing">메시지 전송 실패: SIM을 찾을 수 없음</string>
+    <string name="message_send_retry_later">메시지 전송 실패. 잠시 후 다시 시도하세요</string>
+    <string name="mms_unknown_recipients">원래 수신자를 확인할 수 없습니다. 새 메시지를 작성하고 수신자를 선택하세요.</string>
 </resources>

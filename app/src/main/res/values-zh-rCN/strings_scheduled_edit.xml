@@ -1,0 +1,5 @@
+<resources>
+    <string name="scheduled_edit_message">编辑定时消息</string>
+    <string name="scheduled_add_photos">添加照片</string>
+    <string name="scheduled_changed">此定时消息已更改。请重新打开并编辑最新版本。</string>
+</resources>

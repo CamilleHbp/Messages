@@ -28,7 +28,7 @@ class LegacyBackupSchemaTest {
     )
 
     private val currentColumns = v8Columns + setOf(
-        "locked", "sub_id", "transport", "photo_part_ids", "photo_uris", "audio_part_ids", "sms_error", "mms_http_status", "rich_parts", "deleted_at"
+        "locked", "sub_id", "transport", "photo_part_ids", "photo_uris", "audio_part_ids", "sms_error", "mms_http_status", "rich_parts", "mms_recipients", "deleted_at"
     )
 
     @Test
@@ -62,12 +62,13 @@ class LegacyBackupSchemaTest {
         val now = select(currentColumns)
 
         listOf(old to "v8", now to "current").forEach { (cols, label) ->
-            assertEquals("$label: column count must be stable", 18, cols.size)
+            assertEquals("$label: column count must be stable", 19, cols.size)
             assertEquals(if (label == "v8") "NULL" else "photo_part_ids", cols[LegacyBackupSchema.PHOTO_PART_IDS_INDEX])
             assertEquals(if (label == "v8") "NULL" else "audio_part_ids", cols[LegacyBackupSchema.AUDIO_PART_IDS_INDEX])
             assertEquals(if (label == "v8") "0" else "mms_http_status", cols[LegacyBackupSchema.MMS_HTTP_STATUS_INDEX])
             assertEquals(if (label == "v8") "0" else "sms_error", cols[LegacyBackupSchema.SMS_ERROR_INDEX])
             assertEquals(if (label == "v8") "NULL" else "rich_parts", cols[LegacyBackupSchema.RICH_PARTS_INDEX])
+            assertEquals(if (label == "v8") "NULL" else "mms_recipients", cols[LegacyBackupSchema.MMS_RECIPIENTS_INDEX])
             assertEquals("$label: sys_id must stay at index 8", "sys_id", cols[8])
             assertEquals(
                 "$label: locked must land at index 9",

@@ -55,6 +55,8 @@ data class Message(
         else -> emptyList()
     }
 
+    val canRetrySmallerPhotos: Boolean get() = isMe && status == "failed" && mediaType == "image" &&
+        photoUris.isNotEmpty() && richParts.isEmpty() && smsError != MmsSupport.NO_ELIGIBLE_RECIPIENTS && smsError != MmsSupport.UNKNOWN_RECIPIENTS
     val outgoingMediaUris: List<String> get() = photoUris + richParts.filter { it.kind == RichPart.CARD }.map { it.uri }
 
     val hasGroupSendResults: Boolean get() = recipientSends.any { !it.direct }
@@ -97,5 +99,6 @@ data class ScheduledMessage(
     val timestamp: Long,
     val conversationId: Long,
     val subId: Int = -1,
-    val photoCount: Int = 0
-)
+    val photoCount: Int = 0,
+    val editRevision: Long = 0
+) : java.io.Serializable

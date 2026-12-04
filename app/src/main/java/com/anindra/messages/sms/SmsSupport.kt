@@ -19,12 +19,15 @@ import androidx.core.graphics.drawable.IconCompat
 import com.anindra.messages.MainActivity
 import com.anindra.messages.R
 import com.anindra.messages.data.Message
+import com.anindra.messages.data.MmsSupport
 import com.anindra.messages.data.RecipientSend
 import com.anindra.messages.data.Repository
+import com.anindra.messages.data.NotificationPreview
 import com.anindra.messages.data.SettingsStore
 import com.anindra.messages.hideUrls
 
 object NotificationHelper {
+    private const val EXTRA_PREVIEW = "notification_preview_level"
     const val EXTRA_MESSAGE_ID = "notification_message_id"
     const val EXTRA_CONVERSATION_ID = "notification_conversation_id"
 
@@ -127,8 +130,7 @@ object NotificationHelper {
         messageId: Long,
         senderName: String,
         fallbackText: String,
-        imageUri: String? = null,
-        privacyMode: Boolean = false
+        imageUri: String? = null
     ): NotificationCompat.Style {
         val hideLinks = app.repository.settings.hideLinks
         val person = Person.Builder().setName(senderName)
@@ -170,7 +172,7 @@ object NotificationHelper {
             val message = NotificationCompat.MessagingStyle.Message(
                 text, it.timestamp, if (it.fromMe) me else person
             )
-            if (!privacyMode && it === newestImage && it.imageUri != null) {
+            if (it === newestImage && it.imageUri != null) {
                 NotificationImage.prepare(context, it.imageUri)?.let { uri ->
                     message.setData(NotificationImage.MIME, uri)
                 }
@@ -237,6 +239,7 @@ object NotificationHelper {
         return true
     }
 
+    @Synchronized
     fun show(context: Context, from: String, body: String, conversationId: Long,
              messageId: Long, subscriptionId: Int, imageUri: String? = null) {
         val app = context.applicationContext as com.anindra.messages.MessagesApplication
@@ -256,7 +259,7 @@ object NotificationHelper {
         val notifId = convoId.toInt()
         val reqCode = notifId and 0x7FFFFFFF
 
-        val privacyMode = app.repository.settings.privacyModeEnabled
+        val preview = app.repository.settings.notificationPreview
 
         val tapIntent = Intent(context, MainActivity::class.java)
         tapIntent.putExtra("open_conversation_address", from)
@@ -335,10 +338,10 @@ object NotificationHelper {
             0, context.getString(R.string.notif_action_delete), deleteIntent
         ).build()
 
-        val senderName = app.repository.contactNameFor(from) ?: from
-        val title = if (privacyMode) context.getString(R.string.notif_title_private) else senderName
+        val title = if (preview == NotificationPreview.HIDDEN) context.getString(R.string.notif_title_private)
+            else app.repository.contactNameFor(from) ?: from
         val text = when {
-            privacyMode -> context.getString(R.string.notif_body_private)
+            preview != NotificationPreview.FULL -> context.getString(R.string.notif_body_private)
             // A picture-only MMS has no text; an empty text is what made the
             // whole notification blank.
             body.isBlank() && imageUri != null -> context.getString(R.string.notif_photo)
@@ -360,23 +363,25 @@ object NotificationHelper {
             .setAutoCancel(true)
             // Launchers that render a count read this field.
             .setNumber(BadgePolicy.badgeCount(BadgePolicy.PER_NOTIFICATION))
-            .addExtras(Bundle().apply { putLong(EXTRA_MESSAGE_ID, messageId) })
+            .addExtras(Bundle().apply { putLong(EXTRA_MESSAGE_ID, messageId); putString(EXTRA_PREVIEW, preview.name) })
             .setContentIntent(tap)
-            .setStyle(groupedStyle(context, app, convoId, messageId, senderName, text, imageUri, privacyMode))
+        if (preview == NotificationPreview.FULL) {
+            builder.setStyle(groupedStyle(context, app, convoId, messageId, title, text, imageUri))
+        }
         // A heads-up popup is a peek: on a locked screen the panel stays asleep.
         // Only a full-screen intent is treated as a user-initiated wake, so this
         // is what turns the screen on. Privacy mode suppresses it because the
         // trampoline would otherwise surface content over the keyguard.
-        if (shouldWake(app.repository.settings, keyguardLocked(context))) {
+        if (preview == NotificationPreview.FULL && shouldWake(app.repository.settings, keyguardLocked(context))) {
             builder.setFullScreenIntent(fullScreenIntent(context, reqCode), true)
         }
 
         val actionSettings = app.repository.settings
-        if (actionSettings.notifActionReply && replyAction != null) builder.addAction(replyAction)
+        if (preview == NotificationPreview.FULL && actionSettings.notifActionReply && replyAction != null) builder.addAction(replyAction)
         if (actionSettings.notifActionMarkRead) builder.addAction(markReadAction)
         if (actionSettings.notifActionDelete) builder.addAction(deleteAction)
         try {
-            synchronized(this) { NotificationManagerCompat.from(context).notify(notifId, builder.build()) }
+            NotificationManagerCompat.from(context).notify(notifId, builder.build())
         } catch (_: SecurityException) {
         }
     }
@@ -427,6 +432,7 @@ object NotificationHelper {
     }
 
     /** Posted when an outgoing SMS/MMS fails to hand off to the radio. */
+    @Synchronized
     fun showSendFailed(context: Context, to: String, conversationId: Long? = null) {
         ensureChannel(context)
         if (!canPost(context)) return
@@ -448,14 +454,15 @@ object NotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val privacyMode = app.repository.settings.privacyModeEnabled
-        val failText = if (privacyMode) context.getString(R.string.notif_send_fail_private)
+        val preview = app.repository.settings.notificationPreview
+        val failText = if (preview == NotificationPreview.HIDDEN) context.getString(R.string.notif_send_fail_private)
             else String.format(context.getString(R.string.notif_send_fail), to)
 
         val notif = NotificationCompat.Builder(context, channelId(context))
             .setSmallIcon(R.drawable.ic_stat_message)
             .setContentTitle(context.getString(R.string.notif_not_delivered))
             .setContentText(failText)
+            .addExtras(Bundle().apply { putString(EXTRA_PREVIEW, preview.name) })
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setAutoCancel(true)
             .setContentIntent(tap)
@@ -464,6 +471,18 @@ object NotificationHelper {
         try {
             NotificationManagerCompat.from(context).notify("failed", failId, notif)
         } catch (_: SecurityException) {
+        }
+    }
+
+    @Synchronized
+    fun dismissExposedPreviews(context: Context, preview: NotificationPreview) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        manager.activeNotifications.forEach { posted ->
+            val extras = posted.notification.extras
+            if (posted.tag == "failed" || extras.containsKey(EXTRA_MESSAGE_ID)) {
+                val previous = NotificationPreview.resolve(extras.getString(EXTRA_PREVIEW), false)
+                if (previous.ordinal < preview.ordinal) manager.cancel(posted.tag, posted.id)
+            }
         }
     }
 
@@ -562,17 +581,17 @@ object SmsSender {
         sendStoredMms(context, repo, msg, emptyList())
 
     suspend fun sendStoredMms(context: Context, repo: Repository, msg: Message, media: List<Uri>,
-        failureAddress: String? = null): Boolean {
-        val recipients = repo.eligibleMmsRecipients(msg.conversationId)
-        val outcome = if (recipients.isEmpty()) {
+        failureAddress: String? = null, smallerPhotos: Boolean = false): Boolean {
+        val recipients = repo.mmsRecipientsForSend(msg)
+        val outcome = if (recipients.isNullOrEmpty()) {
             SendOutcome.Rejected(SendRejection.NO_RECIPIENTS)
         } else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            MmsSender.send(context, msg.id, recipients, media, msg.body, msg.subId)
+            MmsSender.send(context, msg.id, recipients, media, msg.body, msg.subId, smallerPhotos)
         }
         val error = when (outcome) {
             is SendOutcome.Queued, is SendOutcome.Sent -> return true
             is SendOutcome.Failed -> outcome.resultCode
-            is SendOutcome.Rejected -> MmsSendFailure.localCode(outcome.reason, if (msg.richParts.isEmpty()) media.size else 0)
+            is SendOutcome.Rejected -> if (recipients == null) MmsSupport.UNKNOWN_RECIPIENTS else MmsSendFailure.localCode(outcome.reason, if (msg.richParts.isEmpty()) media.size else 0)
         }
         repo.markMessageStatusSuspend(msg.id, "failed", error, (outcome as? SendOutcome.Failed)?.httpStatus ?: 0)
         val address = failureAddress ?: repo.conversationByIdSuspend(msg.conversationId)?.address

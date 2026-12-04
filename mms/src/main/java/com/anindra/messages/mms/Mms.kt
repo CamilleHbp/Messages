@@ -395,6 +395,7 @@ data class OutgoingMessage(
     val caption: String,
     val attachments: List<OutgoingAttachment>,
     val subscriptionId: Int,
+    val smallerPhotos: Boolean = false,
 )
 
 /**
@@ -429,10 +430,14 @@ class Mms(
      */
     suspend fun send(message: OutgoingMessage): SendOutcome {
         val profile = carrierProfiles.of(message.subscriptionId)
-        var remaining = BudgetPolicy.attachmentBudget(
+        val carrierLimit = profile.maxMessageSize()
+        val limit = if (message.smallerPhotos) minOf(100 * 1024, carrierLimit / 2) else carrierLimit
+        var normalRemaining = BudgetPolicy.attachmentBudget(
             profile.maxMessageSize(), message.caption.toByteArray(Charsets.UTF_8).size,
             SendReqBuilder.partCount(message.caption, message.attachments.size)
         )
+        var remaining = BudgetPolicy.attachmentBudget(limit, message.caption.toByteArray(Charsets.UTF_8).size,
+            SendReqBuilder.partCount(message.caption, message.attachments.size))
         // Fit small originals first so an unusually large photo can use the unused
         // share of its neighbours. Only the fitted copies remain in memory.
         val fittingOrder = message.attachments.indices.sortedBy { message.attachments[it].estimatedBytes ?: Long.MAX_VALUE }
@@ -440,7 +445,18 @@ class Mms(
         for ((position, index) in fittingOrder.withIndex()) {
             val available = remaining / (fittingOrder.size - position)
             if (available <= 0) return SendOutcome.Rejected(SendRejection.ATTACHMENT_TOO_LARGE)
-            when (val outcome = fit(message.attachments[index], profile, available)) {
+            val attachment = message.attachments[index]
+            val bytes = attachment.read() ?: return SendOutcome.Rejected(SendRejection.ATTACHMENT_UNREADABLE)
+            val normalShare = normalRemaining / (fittingOrder.size - position)
+            val retryBudget = if (message.smallerPhotos && attachment.mimeType.startsWith("image/")) {
+                // Compare with the normal fitted copy, since a large original may already
+                // have been compressed substantially on its first submission.
+                val normal = fit(attachment, bytes, profile, normalShare, report = false)
+                val normalSize = (normal as? FitOutcome.Fitted)?.bytes?.size?.toLong() ?: normalShare
+                normalRemaining -= normalSize
+                minOf(available, minOf(normalSize, bytes.size.toLong()) * 3 / 4)
+            } else available
+            when (val outcome = fit(attachment, bytes, profile, retryBudget)) {
                 is FitOutcome.Fitted -> {
                     fitted[index] = FittedAttachment(outcome.mimeType, outcome.bytes)
                     remaining -= outcome.bytes.size
@@ -470,7 +486,7 @@ class Mms(
 
         val bytes = codec.compose(pdu) ?: return SendOutcome.Rejected(SendRejection.NOT_COMPOSABLE)
         diagnostics.sendBuilt(bytes.size, pdu.to.size)
-        if (bytes.size > profile.maxMessageSize()) return SendOutcome.Rejected(SendRejection.TOO_LARGE)
+        if (bytes.size > limit) return SendOutcome.Rejected(SendRejection.TOO_LARGE)
 
         val outbox = store.persist(pdu, MmsBox.OUTBOX, message.subscriptionId)
             ?: return SendOutcome.Rejected(SendRejection.NOT_STOREABLE)
@@ -652,10 +668,10 @@ class Mms(
      * The budget comes from [BudgetPolicy] rather than from a subtraction here,
      * so the split between caption and attachment has one owner.
      */
-    private fun fit(attachment: OutgoingAttachment, profile: CarrierProfile, budget: Long): FitOutcome {
+    private fun fit(attachment: OutgoingAttachment, bytes: ByteArray, profile: CarrierProfile, budget: Long, report: Boolean = true): FitOutcome {
         val request = FitRequest(
             mimeType = attachment.mimeType,
-            bytes = attachment.read() ?: return FitOutcome.Unreadable,
+            bytes = bytes,
             sourceWidth = attachment.sourceWidth,
             sourceHeight = attachment.sourceHeight,
             budgetBytes = budget,
@@ -664,6 +680,7 @@ class Mms(
             dimensionLimitsReported = profile.imageLimitsReported(),
         )
         val outcome = fitter.fit(request)
+        if (!report) return outcome
         // Reported here rather than inside the fitters: this is the only place
         // that knows the carrier profile the budget came from, so it is the only
         // place a picture can be traced from source pixels to sent bytes.
