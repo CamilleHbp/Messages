@@ -294,7 +294,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun importBlockedKeywords(keywords: List<String>): Int {
         val existing = settings.blockedKeywords
-        val merged = com.anindra.messages.data.KeywordTransfer.merge(existing, keywords)
+        val merged = com.anindra.messages.data.BlockedListFile.mergeKeywords(existing, keywords)
         if (merged.size != existing.size) settings.blockedKeywords = merged
         return merged.size - existing.size
     }
@@ -713,7 +713,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 SmsSender.sendGroup(getApplication(), repo, retry, emptyList(), retry = true)
                 return@launch
             }
-            if (retry.mediaType == "image" || retry.mediaType == "contact") {
+            if (retry.outgoingMediaUris.isNotEmpty()) {
                 if (repo.claimFailedSend(messageId, retry.subId)) handOffMedia(convo, retry, smallerPhotos)
             } else {
                 val address = retry.recipientSends.singleOrNull()?.address ?: convo.address
@@ -933,6 +933,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun blockedNumbers() = repo.blockedNumbers()
 
+    suspend fun importBlockedNumbers(numbers: List<String>) = withContext(Dispatchers.IO) { repo.importBlockedNumbers(numbers) }
+
     fun conversationNotificationsEnabledFlow(conversationId: Long): Flow<Boolean> =
         repo.conversationNotificationsEnabledFlow(conversationId)
 
@@ -960,7 +962,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                             handOffText(target, stored)
                         }
                         is ForwardPlan.Mms -> {
-                            val stored = repo.sendPhotos(target.id, plan.mediaUris, plan.caption, subId)
+                            val stored = repo.sendPhotos(target.id, plan.mediaUris, plan.caption, subId, plan.richParts)
                             handOffMedia(target, stored)
                         }
                     }

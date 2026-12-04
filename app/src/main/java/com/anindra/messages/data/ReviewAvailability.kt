@@ -22,6 +22,8 @@ internal data class ReviewAvailability(val missing: Set<Int>, val active: List<S
                             val bytes = com.anindra.messages.mms.fit.AttachmentReader.readBounded(input, ContactCard.MAX_BYTES.toLong())
                             bytes == null || ContactCard.parse(bytes.toString(Charsets.UTF_8)).isEmpty()
                         } ?: true
+                    if (OutgoingVideo.isComposerVideo(record.media[i])) return@filterTo context.contentResolver
+                        .openInputStream(Uri.parse(record.media[i]))?.use { it.read() < 0 } ?: true
                     val source = ImageDecoder.createSource(context.contentResolver, Uri.parse(record.media[i]))
                     ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
                         decoder.setTargetSampleSize((maxOf(info.size.width, info.size.height) / 96).coerceAtLeast(1))

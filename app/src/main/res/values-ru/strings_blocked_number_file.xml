@@ -1,0 +1,5 @@
+<resources>
+    <string name="number_file_added">Добавлено заблокированных номеров: %1$d</string>
+    <string name="number_file_saved">Заблокированные номера сохранены</string>
+    <string name="number_file_failed">Не удалось прочитать или записать список заблокированных номеров</string>
+</resources>

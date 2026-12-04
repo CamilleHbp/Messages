@@ -1,0 +1,5 @@
+<resources>
+    <string name="return_archived_reply">Devolver los chats archivados a la bandeja de entrada al recibir una respuesta</string>
+    <string name="long_text_mms">Enviar los textos largos como MMS en chats individuales</string>
+    <string name="send_as_mms">Enviar como MMS</string>
+</resources>

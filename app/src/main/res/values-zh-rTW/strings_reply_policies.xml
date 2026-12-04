@@ -1,0 +1,5 @@
+<resources>
+    <string name="return_archived_reply">收到新回覆時將封存的對話移回收件匣</string>
+    <string name="long_text_mms">在一對一對話中以多媒體訊息傳送長文字</string>
+    <string name="send_as_mms">以多媒體訊息傳送</string>
+</resources>

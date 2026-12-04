@@ -1,0 +1,4 @@
+<resources>
+    <string name="video_remove">Убрать видео</string>
+    <string name="video_over_sim_limit">Видео превышает лимит MMS выбранной SIM-карты. Выберите более короткое видео или удалите другое вложение.</string>
+</resources>

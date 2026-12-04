@@ -1,0 +1,5 @@
+<resources>
+    <string name="number_file_added">추가된 차단 번호: %1$d개</string>
+    <string name="number_file_saved">차단 번호를 저장했습니다</string>
+    <string name="number_file_failed">차단 번호 목록을 읽거나 쓸 수 없습니다</string>
+</resources>

@@ -1,0 +1,4 @@
+<resources>
+    <string name="video_remove">동영상 삭제</string>
+    <string name="video_over_sim_limit">선택한 SIM의 MMS 크기 제한을 초과합니다. 더 짧은 동영상을 선택하거나 다른 첨부 파일을 삭제하세요.</string>
+</resources>

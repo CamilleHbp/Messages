@@ -1,0 +1,5 @@
+<resources>
+    <string name="return_archived_reply">Archivierte Chats bei einer neuen Antwort in den Posteingang verschieben</string>
+    <string name="long_text_mms">Lange Texte in Einzelchats als MMS senden</string>
+    <string name="send_as_mms">Als MMS senden</string>
+</resources>

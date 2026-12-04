@@ -1,0 +1,5 @@
+<resources>
+    <string name="return_archived_reply">새 답장이 오면 보관된 대화를 받은편지함으로 이동</string>
+    <string name="long_text_mms">일대일 대화에서 긴 문자를 MMS로 보내기</string>
+    <string name="send_as_mms">MMS로 보내기</string>
+</resources>

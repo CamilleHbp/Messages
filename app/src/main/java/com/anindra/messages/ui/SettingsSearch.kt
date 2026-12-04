@@ -64,6 +64,7 @@ object SettingsSearch {
             R.string.send_delay)
         card(Route.SETTINGS, 5,
             R.string.settings_blocking_title,
+            R.string.settings_blocked_numbers_title,
             R.string.settings_trash_title,
             R.string.conversations_spam_blocked,
             R.string.settings_backup_title,
@@ -84,6 +85,8 @@ object SettingsSearch {
         card(Route.ADVANCED, 9,
             R.string.settings_privacy_title,
             R.string.settings_applock_title,
+            R.string.return_archived_reply,
+            R.string.long_text_mms,
             R.string.screen_unknown_senders,
             R.string.keywords_title)
         card(Route.ADVANCED, 10,

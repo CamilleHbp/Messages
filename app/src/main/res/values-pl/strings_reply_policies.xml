@@ -1,0 +1,5 @@
+<resources>
+    <string name="return_archived_reply">Przywracaj zarchiwizowane rozmowy do skrzynki po otrzymaniu odpowiedzi</string>
+    <string name="long_text_mms">Wysyłaj długie wiadomości w rozmowach indywidualnych jako MMS</string>
+    <string name="send_as_mms">Wyślij jako MMS</string>
+</resources>

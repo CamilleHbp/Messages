@@ -6,7 +6,7 @@ import java.nio.ByteBuffer
 import org.json.JSONArray
 import org.json.JSONTokener
 
-internal object KeywordTransfer {
+internal object BlockedListFile {
     const val MAX_BYTES = 1024 * 1024
 
     fun requiresJson(keywords: Collection<String>) = keywords.any { ',' in it }
@@ -33,7 +33,7 @@ internal object KeywordTransfer {
         return values.map(String::trim).filter(String::isNotEmpty).distinctBy { it.lowercase() }
     }
 
-    fun merge(existing: Set<String>, incoming: Collection<String>): Set<String> {
+    fun mergeKeywords(existing: Set<String>, incoming: Collection<String>): Set<String> {
         val seen = existing.mapTo(mutableSetOf()) { it.lowercase() }
         return existing + incoming.filter { seen.add(it.lowercase()) }
     }

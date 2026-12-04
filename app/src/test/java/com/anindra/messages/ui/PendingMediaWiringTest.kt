@@ -49,7 +49,7 @@ class PendingMediaWiringTest {
                 .first { it.trimStart().startsWith("val canSend = ") }
                 .substringAfter("=")
                 .split("||")
-                .any { it.trim() == "hasAttachments" },
+                .any { it.trim().trimEnd(')') == "hasAttachments" },
         )
     }
 

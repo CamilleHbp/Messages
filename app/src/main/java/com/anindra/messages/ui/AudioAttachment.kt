@@ -102,11 +102,11 @@ private object ClipPlayer {
 }
 
 @Composable
-internal fun AudioAttachment(partId: Long, position: Int) {
+internal fun AudioAttachment(source: String, position: Int) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
-    val uri = remember(partId) { Uri.parse("content://mms/part/$partId") }
+    val uri = remember(source) { Uri.parse(source) }
     DisposableEffect(owner, uri) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) ClipPlayer.release(uri)
@@ -122,7 +122,7 @@ internal fun AudioAttachment(partId: Long, position: Int) {
         }) {
             Text(stringResource(if (ClipPlayer.playing == uri) R.string.audio_pause else R.string.audio_play, position))
         }
-        var saving by remember(partId) { mutableStateOf(false) }
+        var saving by remember(uri) { mutableStateOf(false) }
         TextButton(enabled = !saving, onClick = {
             saving = true
             scope.launch {

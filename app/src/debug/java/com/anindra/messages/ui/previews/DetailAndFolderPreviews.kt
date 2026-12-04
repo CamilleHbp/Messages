@@ -234,3 +234,23 @@ private fun SettingsSearchResultsPreview() {
         SettingsSearchResults(results = listOf(3, 9, 15), onPick = {})
     }
 }
+
+@PreviewLightDark
+@Preview(name = "Blocked numbers", showBackground = true)
+@Composable
+private fun BlockedNumbersPreview() {
+    Stage { com.anindra.messages.ui.BlockedNumbersDialog(emptyList(), { 0 }, {}, {}) }
+}
+
+@PreviewLightDark
+@Preview(name = "Blocklist file actions", showBackground = true)
+@Composable
+private fun BlockedListFileActionsPreview() {
+    Stage {
+        com.anindra.messages.ui.BlockedListFileActions(
+            emptyList(), "blocked-numbers", { _, _ -> emptyList() }, { 0 },
+            com.anindra.messages.R.string.number_file_added, com.anindra.messages.R.string.number_file_saved,
+            com.anindra.messages.R.string.number_file_failed
+        )
+    }
+}

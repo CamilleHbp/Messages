@@ -18,6 +18,11 @@ data class ContactCard(val name: String, val phones: List<String>) {
     companion object {
         const val MAX_BYTES = 512 * 1024
 
+        fun inlineText(value: String): String {
+            val decoded = value.toByteArray(Charsets.ISO_8859_1).toString(Charsets.UTF_8)
+            return if ('\uFFFD' in decoded || value.any { it.code > 255 }) value else decoded
+        }
+
         fun parse(source: String): List<ContactCard> {
             val result = mutableListOf<ContactCard>()
             var active = false

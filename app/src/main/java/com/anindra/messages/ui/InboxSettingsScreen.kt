@@ -41,6 +41,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.anindra.messages.AppViewModel
 import com.anindra.messages.R
+import com.anindra.messages.data.BlockedNumber
+import com.anindra.messages.data.BlockedNumberTransfer
+import com.anindra.messages.data.PhoneNumberUtils
 import com.anindra.messages.data.SwipeAction
 
 
@@ -84,7 +87,7 @@ fun InboxSettingsScreen(
     var unreadAtTop by remember(revision) { mutableStateOf(vm.settings.unreadAtTopEnabled) }
     var forwarding by remember(revision) { mutableStateOf(vm.settings.forwardingEnabled) }
     var showBlocked by remember { mutableStateOf(false) }
-    val blockedNumbers by vm.blockedNumbers().collectAsState(initial = emptyList())
+    val blockedNumbers by remember(vm) { vm.blockedNumbers() }.collectAsState(initial = emptyList())
 
     Scaffold(
         topBar = {
@@ -163,42 +166,7 @@ fun InboxSettingsScreen(
     }
 
     if (showBlocked) {
-        AlertDialog(
-            onDismissRequest = { showBlocked = false },
-            title = { Text(stringResource(R.string.settings_blocked_numbers_title)) },
-            text = {
-                Column {
-                    if (blockedNumbers.isEmpty()) {
-                        Text(
-                            stringResource(R.string.settings_blocked_numbers_none),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    } else {
-                        blockedNumbers.forEach { entry ->
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    formatPhoneNumber(entry.number),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                TextButton(onClick = { vm.unblockNumber(entry.number) }) {
-                                    Text(stringResource(R.string.common_unblock))
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showBlocked = false }) {
-                    Text(stringResource(R.string.common_close))
-                }
-            }
-        )
+        BlockedNumbersDialog(blockedNumbers, vm::importBlockedNumbers, vm::unblockNumber) { showBlocked = false }
     }
 
     pickingDirection?.let { dir ->
@@ -219,6 +187,62 @@ fun InboxSettingsScreen(
     }
 
 
+}
+
+@Composable
+internal fun BlockedNumbersDialog(
+    blockedNumbers: List<BlockedNumber>,
+    onImport: suspend (List<String>) -> Int,
+    onUnblock: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.settings_blocked_numbers_title)) },
+        text = {
+            Column {
+                BlockedListFileActions(
+                    values = remember(blockedNumbers) {
+                        BlockedNumberTransfer.exportEntries(blockedNumbers.map { it.number }, PhoneNumberUtils.region())
+                    },
+                    fileName = "blocked-numbers", read = BlockedNumberTransfer::read,
+                    onImport = onImport, added = R.string.number_file_added, saved = R.string.number_file_saved,
+                    failed = R.string.number_file_failed
+                )
+                if (blockedNumbers.isEmpty()) {
+                    Text(
+                        stringResource(R.string.settings_blocked_numbers_none),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 300.dp)) {
+                        items(blockedNumbers.size, key = { blockedNumbers[it].id }) { index ->
+                            val entry = blockedNumbers[index]
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    formatPhoneNumber(entry.number),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(onClick = { onUnblock(entry.number) }) {
+                                    Text(stringResource(R.string.common_unblock))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.common_close))
+            }
+        }
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

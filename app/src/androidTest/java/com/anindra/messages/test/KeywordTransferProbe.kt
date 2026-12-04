@@ -8,7 +8,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
 import com.anindra.messages.AppViewModel
-import com.anindra.messages.data.KeywordTransfer
+import com.anindra.messages.data.BlockedListFile
 
 class KeywordTransferProbe : Instrumentation() {
     override fun onCreate(arguments: Bundle?) {
@@ -33,18 +33,18 @@ class KeywordTransferProbe : Instrumentation() {
                     }))
                     created += uri
                     requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(fixture.toByteArray()) }
-                    val entries = requireNotNull(resolver.openInputStream(uri)).use { KeywordTransfer.read(it, json) }
+                    val entries = requireNotNull(resolver.openInputStream(uri)).use { BlockedListFile.read(it, json) }
                     vm.settings.blockedKeywords = setOf("local")
                     val added = vm.importBlockedKeywords(entries)
                     check(added == if (json) 1 else 2)
                     check(vm.importBlockedKeywords(entries) == 0)
                     val persisted = vm.settings.blockedKeywords
                     check(persisted == if (json) setOf("local", "Sale, today") else setOf("local", "Winning prize", "café"))
-                    check(KeywordTransfer.requiresJson(persisted) == json)
-                    val export = KeywordTransfer.encode(persisted, json)
+                    check(BlockedListFile.requiresJson(persisted) == json)
+                    val export = BlockedListFile.encode(persisted, json)
                     requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(export) }
                     val output = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
-                    if (json) check(KeywordTransfer.read(output.inputStream(), true).toSet() == persisted)
+                    if (json) check(BlockedListFile.read(output.inputStream(), true).toSet() == persisted)
                     else check(output.toString(Charsets.UTF_8) == "Winning prize,café,local")
                 }
             } finally {

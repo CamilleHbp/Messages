@@ -1,0 +1,5 @@
+<resources>
+    <string name="number_file_added">Dodane zablokowane numery: %1$d</string>
+    <string name="number_file_saved">Zapisano zablokowane numery</string>
+    <string name="number_file_failed">Nie można odczytać ani zapisać listy zablokowanych numerów</string>
+</resources>

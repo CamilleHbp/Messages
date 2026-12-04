@@ -1,0 +1,5 @@
+<resources>
+    <string name="return_archived_reply">Возвращать переписку из архива при получении нового ответа</string>
+    <string name="long_text_mms">Отправлять длинные сообщения в личных чатах как MMS</string>
+    <string name="send_as_mms">Отправить как MMS</string>
+</resources>

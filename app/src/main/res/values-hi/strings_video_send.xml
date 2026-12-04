@@ -1,0 +1,4 @@
+<resources>
+    <string name="video_remove">वीडियो हटाएँ</string>
+    <string name="video_over_sim_limit">यह वीडियो चुनी गई सिम की MMS सीमा से बड़ा है। छोटी क्लिप चुनें या कोई दूसरा अटैचमेंट हटाएँ।</string>
+</resources>

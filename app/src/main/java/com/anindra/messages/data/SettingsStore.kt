@@ -362,6 +362,14 @@ class SettingsStore(context: Context) {
         get() = prefs.getString(KEY_FONT_FAMILY, FONT_SYSTEM) ?: FONT_SYSTEM
         set(v) { prefs.edit().putString(KEY_FONT_FAMILY, v).apply(); _revision.value++ }
 
+    var returnArchivedOnReply: Boolean
+        get() = prefs.getBoolean("return_archived_on_reply", false)
+        set(value) { prefs.edit().putBoolean("return_archived_on_reply", value).apply(); _revision.value++ }
+
+    var longTextMms: Boolean
+        get() = prefs.getBoolean("long_text_mms", false)
+        set(value) { prefs.edit().putBoolean("long_text_mms", value).apply(); _revision.value++ }
+
     var screenUnknownSenders: Boolean
         get() = prefs.getBoolean("screen_unknown_senders", false)
         set(value) { prefs.edit().putBoolean("screen_unknown_senders", value).apply(); _revision.value++ }

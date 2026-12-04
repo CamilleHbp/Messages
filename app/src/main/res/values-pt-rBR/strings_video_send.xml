@@ -1,0 +1,4 @@
+<resources>
+    <string name="video_remove">Remover vídeo</string>
+    <string name="video_over_sim_limit">Este vídeo excede o limite de MMS do chip selecionado. Escolha um vídeo mais curto ou remova outro anexo.</string>
+</resources>

@@ -1,10 +1,12 @@
 package com.anindra.messages.ui
 
+import com.anindra.messages.data.OutgoingVideo
 import com.anindra.messages.data.RichPart
 import com.anindra.messages.data.ReviewAvailability
 import com.anindra.messages.data.RecipientSend
 import com.anindra.messages.copyComposerAttachment
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material.icons.rounded.PlayArrow
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -97,6 +99,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Schedule
 
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -452,8 +455,8 @@ internal fun ChatBubble(
                     Column(
                         horizontalAlignment = if (msg.isMe) Alignment.End else Alignment.Start,
                     ) {
-                        msg.richParts.forEach { part -> key(part) { RichAttachment(part) } }
-                    msg.audioPartIds.forEachIndexed { index, id -> key(id) { AudioAttachment(id, index + 1) } }
+                        msg.richParts.filter { it.kind != RichPart.AUDIO }.forEach { part -> key(part) { RichAttachment(part) } }
+                    msg.audioUris.forEachIndexed { index, value -> key(index, value) { AudioAttachment(value, index + 1) } }
                     val photos = msg.photoUris
                         photos.forEachIndexed { index, uri ->
                             ImageBubble(
@@ -934,6 +937,32 @@ fun ChatScreen(
             else Toast.makeText(context, R.string.chat_image_save_failed, Toast.LENGTH_SHORT).show()
         }
         saveComposerDraft()
+    }
+
+    var copyingVideo by remember(conversationId) { mutableStateOf(false) }
+    val videoLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null && !copyingVideo) scope.launch {
+            copyingVideo = true
+            val attachments = pendingMedia.toList()
+            val caption = draft
+            val sim = currentSimId
+            val result = try {
+                withContext(Dispatchers.IO) {
+                    val remaining = OutgoingVideo.remaining(context, sim, caption, attachments, adding = true)
+                    OutgoingVideo.copy(context, uri, remaining)
+                }
+            } finally {
+                copyingVideo = false
+            }
+            when (result) {
+                is OutgoingVideo.Pick.Saved -> {
+                    pendingMedia.add(result.uri)
+                    saveComposerDraft()
+                }
+                OutgoingVideo.Pick.TooLarge -> Toast.makeText(context, R.string.video_over_sim_limit, Toast.LENGTH_LONG).show()
+                OutgoingVideo.Pick.Unreadable -> Toast.makeText(context, R.string.mms_failure_io, Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     fun leaveChat() {
@@ -1461,6 +1490,7 @@ fun ChatScreen(
                     Text(stringResource(R.string.interrupted_hint), style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                 }
+                if (copyingVideo) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 if (visibleMedia.isNotEmpty()) {
                     Row(
                         Modifier
@@ -1471,8 +1501,10 @@ fun ChatScreen(
                     ) {
                         visibleMedia.forEachIndexed { index, uri ->
                             val card = RichPart.isCardFile(uri.toString())
-                            Box(if (card) Modifier.widthIn(max = 280.dp).heightIn(max = 150.dp) else Modifier.size(72.dp)) {
-                                if (card) Column(Modifier.padding(end = 48.dp).verticalScroll(rememberScrollState())) {
+                            val video = OutgoingVideo.isComposerVideo(uri.toString())
+                            Box(if (card || video) Modifier.widthIn(max = 280.dp).heightIn(max = 150.dp) else Modifier.size(72.dp)) {
+                                if (video) Text(stringResource(R.string.video_message), Modifier.padding(start = 8.dp, top = 14.dp, end = 50.dp))
+                                else if (card) Column(Modifier.padding(end = 48.dp).verticalScroll(rememberScrollState())) {
                                     RichAttachment(RichPart(RichPart.CARD, uri.toString()), allowContactInsert = false)
                                 }
                                 else coil3.compose.AsyncImage(
@@ -1493,7 +1525,11 @@ fun ChatScreen(
                                 ) {
                                     Icon(
                                         Icons.Rounded.Close,
-                                        contentDescription = if (card) stringResource(R.string.card_remove) else stringResource(R.string.remove_photo_position, index + 1, visibleMedia.size),
+                                        contentDescription = when {
+                                            video -> stringResource(R.string.video_remove)
+                                            card -> stringResource(R.string.card_remove)
+                                            else -> stringResource(R.string.remove_photo_position, index + 1, visibleMedia.size)
+                                        },
                                         tint = MaterialTheme.colorScheme.inverseOnSurface,
                                         modifier = Modifier.size(24.dp)
                                             .background(MaterialTheme.colorScheme.inverseSurface, CircleShape).padding(4.dp)
@@ -1523,6 +1559,8 @@ fun ChatScreen(
                         needsReview = needsReview,
                         onCancelSend = ::cancelDelayedSend,
                         hasAttachments = visibleMedia.isNotEmpty(),
+                        attachmentLoading = copyingVideo,
+                        longTextMms = vm.settings.longTextMms && (convo?.recipientCount ?: 1) <= 1,
                         groupMms = convo?.groupMms == true && (convo?.recipientCount ?: 0) > 1,
                         onSend = {
                             val addr = convo?.address ?: return@InputBar
@@ -1531,13 +1569,18 @@ fun ChatScreen(
                                 return@InputBar
                             }
                             if (needsReview) { reviewDialog = true; return@InputBar }
+                            if (pendingMedia.any { OutgoingVideo.isComposerVideo(it.toString()) } &&
+                                OutgoingVideo.remaining(context, currentSimId, draft, pendingMedia, adding = false) < 0) {
+                                Toast.makeText(context, R.string.video_over_sim_limit, Toast.LENGTH_LONG).show()
+                                return@InputBar
+                            }
                             vm.submitMessage(conversationId, draft, pendingMedia.toList(), currentSimId)
                             draftEdited = true
                             draft = ""
                             pendingMedia.clear()
                             showEmoji = false
                         },
-                        schedulingEnabled = vm.settings.scheduledMessagesEnabled && pending == null && pendingMedia.none { com.anindra.messages.data.RichPart.isCardFile(it.toString()) },
+                        schedulingEnabled = vm.settings.scheduledMessagesEnabled && pending == null && pendingMedia.none { RichPart.isCardFile(it.toString()) || OutgoingVideo.isComposerVideo(it.toString()) },
                         onSchedule = {
                             val text = draft.trim()
                             if (text.isNotEmpty() || pendingMedia.isNotEmpty()) {
@@ -1722,6 +1765,10 @@ fun ChatScreen(
                     Toast.makeText(context, R.string.card_unavailable, Toast.LENGTH_SHORT).show()
                 }
             },
+            onVideo = {
+                attachSheet = false
+                videoLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+            },
             onGallery = {
                 attachSheet = false
                 galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
@@ -1796,12 +1843,14 @@ fun ChatScreen(
                             }
                             if (pending.draft.isNotBlank()) Text(pending.draft)
                             if (pending.media.isNotEmpty()) {
-                                val photoCount = pending.media.count { !com.anindra.messages.data.RichPart.isCardFile(it) }
+                                val photoCount = pending.media.count { !RichPart.isCardFile(it) && !OutgoingVideo.isComposerVideo(it) }
                                 if (photoCount > 0) Text(photoCountLabel(context, photoCount))
                                 androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     items(pending.media.size) { index ->
                                         val photo = pending.media[index]
-                                        if (com.anindra.messages.data.RichPart.isCardFile(photo)) {
+                                        if (OutgoingVideo.isComposerVideo(photo)) {
+                                            Text(stringResource(R.string.video_message))
+                                        } else if (com.anindra.messages.data.RichPart.isCardFile(photo)) {
                                             Text(stringResource(R.string.mms_contact_card))
                                         } else if (availability?.missing?.contains(index) == true) {
                                             val label = stringResource(R.string.missing_review_photo, index + 1, pending.media.size)
@@ -1822,16 +1871,21 @@ fun ChatScreen(
                             val index = selectedMissing.takeIf { availability?.missing?.contains(it) == true } ?: availability?.firstMissing
                             if (index != null) {
                                 val isCard = com.anindra.messages.data.RichPart.isCardFile(pending.media[index])
-                                val position = if (isCard) stringResource(R.string.mms_contact_card) else stringResource(R.string.photo_position, index + 1, pending.media.size)
+                                val isVideo = OutgoingVideo.isComposerVideo(pending.media[index])
+                                val position = when {
+                                    isCard -> stringResource(R.string.mms_contact_card)
+                                    isVideo -> stringResource(R.string.video_message)
+                                    else -> stringResource(R.string.photo_position, index + 1, pending.media.size)
+                                }
                                 val replace = stringResource(R.string.replace_review_photo)
-                                val remove = stringResource(if (isCard) R.string.card_remove else R.string.remove_review_photo)
+                                val remove = stringResource(when { isCard -> R.string.card_remove; isVideo -> R.string.video_remove; else -> R.string.remove_review_photo })
                                 val missing = availability?.missing?.size ?: 0
-                                Text(if (isCard) stringResource(R.string.card_unavailable) else stringResource(R.string.missing_review_photo, index + 1, pending.media.size),
+                                Text(if (isVideo) stringResource(R.string.mms_failure_io) else if (isCard) stringResource(R.string.card_unavailable) else stringResource(R.string.missing_review_photo, index + 1, pending.media.size),
                                     Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                                 if (missing > 1) Text(stringResource(R.string.review_missing_remaining, missing),
                                     style = MaterialTheme.typography.bodySmall)
                                 androidx.compose.foundation.layout.FlowRow {
-                                    if (!isCard) TextButton(onClick = {
+                                    if (!isCard && !isVideo) TextButton(onClick = {
                                         replaceIndex = index
                                         replaceUri = pending.media[index]
                                         replacement.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
@@ -2798,8 +2852,8 @@ fun MessageRow(
                         onLongClick = { onLongPress() }
                     )
                 ) {
-                    msg.richParts.forEach { part -> key(part) { RichAttachment(part) } }
-                    msg.audioPartIds.forEachIndexed { index, id -> key(id) { AudioAttachment(id, index + 1) } }
+                    msg.richParts.filter { it.kind != RichPart.AUDIO }.forEach { part -> key(part) { RichAttachment(part) } }
+                    msg.audioUris.forEachIndexed { index, value -> key(index, value) { AudioAttachment(value, index + 1) } }
                     val photos = msg.photoUris
                     photos.forEachIndexed { index, uri ->
                         ImageBubble(uri = uri, isMe = msg.isMe,
@@ -3010,7 +3064,9 @@ internal fun InputBar(
     onAttach: () -> Unit,
     showEmojiButton: Boolean = false,
     hasAttachments: Boolean = false,
+    attachmentLoading: Boolean = false,
     groupMms: Boolean = false,
+    longTextMms: Boolean = false,
     sims: List<SimCard> = emptyList(),
     currentSimId: Int = -1,
     onCycleSim: () -> Unit = {},
@@ -3024,6 +3080,7 @@ internal fun InputBar(
             SmsSender.manager(context, currentSimId).divideMessage(text).size
         }
     }
+    val showMms = longTextMms && segments != null
     val shorter = remember(draft, currentSimId, segments, context) {
         segments?.let { parts ->
             shorterSms(draft, parts) { SmsSender.manager(context, currentSimId).divideMessage(it).size }
@@ -3072,7 +3129,7 @@ internal fun InputBar(
                     }
                 },
                 leadingIcon = {
-                    IconButton(onClick = onAttach, enabled = !isPending) {
+                    IconButton(onClick = onAttach, enabled = !isPending && !attachmentLoading) {
                         Icon(
                             Icons.Rounded.AddCircleOutline, stringResource(R.string.icon_attach),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
@@ -3131,16 +3188,17 @@ internal fun InputBar(
             )
         }
         Spacer(Modifier.width(8.dp))
-        val canSchedule = schedulingEnabled && !isPending && (hasAttachments || draft.isNotBlank())
+        val canSchedule = schedulingEnabled && !attachmentLoading && !isPending && (hasAttachments || draft.isNotBlank())
         if (canSchedule) {
             IconButton(onClick = onSchedule) {
                 Icon(Icons.Rounded.Schedule, stringResource(R.string.chat_schedule))
             }
         }
-        val canSend = isPending || draft.isNotBlank() || hasAttachments
+        val canSend = !attachmentLoading && (isPending || draft.isNotBlank() || hasAttachments)
         val actionLabel = stringResource(when {
             isPending -> R.string.chat_cancel
             needsReview -> R.string.review_message
+            showMms -> R.string.send_as_mms
             else -> R.string.icon_send
         })
         val countdownLabel = if (isPending) stringResource(R.string.chat_sending_countdown, sendCountdown) else ""
@@ -3174,6 +3232,8 @@ internal fun InputBar(
                     color = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                 )
+            } else if (showMms) {
+                Text("MMS", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelMedium)
             } else {
                 Icon(
                     Icons.AutoMirrored.Rounded.Send, null,
@@ -3190,6 +3250,7 @@ internal fun InputBar(
 internal fun AttachSheet(
     onContact: () -> Unit,
     onGallery: () -> Unit,
+    onVideo: () -> Unit,
     onCamera: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -3219,6 +3280,14 @@ internal fun AttachSheet(
                 Icon(Icons.Rounded.Image, null, modifier = Modifier.size(24.dp))
                 Spacer(Modifier.width(16.dp))
                 Text(stringResource(R.string.chat_media_gallery), style = MaterialTheme.typography.bodyLarge)
+            }
+            Row(
+                Modifier.fillMaxWidth().clickable { onVideo() }.padding(vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Rounded.PlayArrow, null, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.width(16.dp))
+                Text(stringResource(R.string.video_message), style = MaterialTheme.typography.bodyLarge)
             }
             Row(
                 Modifier.fillMaxWidth().clickable { onCamera() }.padding(vertical = 14.dp),
