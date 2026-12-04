@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="screen_unknown_senders">تصفية المرسلين غير المعروفين</string>
+    <string name="screen_unknown_senders_summary">نقل رسائل المرسلين غير الموجودين في جهات اتصالك إلى الرسائل غير المرغوب فيها والمحظورة.</string>
+    <string name="screen_unknown_contacts_required">اسمح بالوصول إلى جهات الاتصال لتصفية المرسلين غير المعروفين.</string>
+</resources>

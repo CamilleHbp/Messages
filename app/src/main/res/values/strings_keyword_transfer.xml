@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="keyword_file_added">Keywords added: %1$d</string>
+    <string name="keyword_file_saved">Keyword list saved</string>
+    <string name="keyword_file_failed">Could not read or write the keyword list</string>
+</resources>

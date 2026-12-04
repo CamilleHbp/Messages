@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="screen_unknown_senders">알 수 없는 발신자 필터링</string>
+    <string name="screen_unknown_senders_summary">연락처에 없는 발신자의 메시지를 스팸 및 차단 메시지로 이동합니다.</string>
+    <string name="screen_unknown_contacts_required">알 수 없는 발신자를 필터링하려면 연락처 접근을 허용하세요.</string>
+</resources>

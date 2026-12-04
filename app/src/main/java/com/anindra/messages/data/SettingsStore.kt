@@ -362,6 +362,10 @@ class SettingsStore(context: Context) {
         get() = prefs.getString(KEY_FONT_FAMILY, FONT_SYSTEM) ?: FONT_SYSTEM
         set(v) { prefs.edit().putString(KEY_FONT_FAMILY, v).apply(); _revision.value++ }
 
+    var screenUnknownSenders: Boolean
+        get() = prefs.getBoolean("screen_unknown_senders", false)
+        set(value) { prefs.edit().putBoolean("screen_unknown_senders", value).apply(); _revision.value++ }
+
     var blockedKeywords: Set<String>
         get() = prefs.getStringSet(KEY_BLOCKED_KEYWORDS, emptySet()) ?: emptySet()
         set(v) { prefs.edit().putStringSet(KEY_BLOCKED_KEYWORDS, v).apply(); _revision.value++ }

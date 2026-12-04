@@ -1,0 +1,6 @@
+<resources>
+    <string name="chat_sound_settings">ध्वनि और कंपन</string>
+    <string name="chat_sound_reset">ऐप की डिफ़ॉल्ट सूचना सेटिंग इस्तेमाल करें</string>
+    <string name="chat_sound_channel">बातचीत %1$d</string>
+    <string name="chat_sound_unavailable">सूचना सेटिंग उपलब्ध नहीं हैं</string>
+</resources>

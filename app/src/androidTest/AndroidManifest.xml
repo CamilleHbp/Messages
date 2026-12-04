@@ -2,4 +2,16 @@
     <instrumentation
         android:name="com.anindra.messages.test.NotificationActionsProbe"
         android:targetPackage="com.anindra.messages" />
+    <instrumentation
+        android:name="com.anindra.messages.test.ChatChannelProbe"
+        android:targetPackage="com.anindra.messages" />
+    <instrumentation
+        android:name="com.anindra.messages.test.ScreenedSmsProbe"
+        android:targetPackage="com.anindra.messages" />
+    <instrumentation
+        android:name="com.anindra.messages.test.ChosenChatProbe"
+        android:targetPackage="com.anindra.messages" />
+    <instrumentation
+        android:name="com.anindra.messages.test.KeywordTransferProbe"
+        android:targetPackage="com.anindra.messages" />
 </manifest>

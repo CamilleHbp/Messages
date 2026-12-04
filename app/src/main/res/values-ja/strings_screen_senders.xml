@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="screen_unknown_senders">不明な送信者を振り分ける</string>
+    <string name="screen_unknown_senders_summary">連絡先にない送信者からのメッセージを「スパムとブロック中」に移動します。</string>
+    <string name="screen_unknown_contacts_required">不明な送信者を振り分けるには連絡先へのアクセスを許可してください。</string>
+</resources>

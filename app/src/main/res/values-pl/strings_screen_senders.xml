@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="screen_unknown_senders">Filtruj nieznanych nadawców</string>
+    <string name="screen_unknown_senders_summary">Przenoś wiadomości od osób spoza kontaktów do spamu i zablokowanych.</string>
+    <string name="screen_unknown_contacts_required">Zezwól na dostęp do kontaktów, aby filtrować nieznanych nadawców.</string>
+</resources>

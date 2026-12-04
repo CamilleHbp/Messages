@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="keyword_file_added">عدد الكلمات المضافة: %1$d</string>
+    <string name="keyword_file_saved">تم حفظ قائمة الكلمات</string>
+    <string name="keyword_file_failed">تعذرت قراءة قائمة الكلمات أو كتابتها</string>
+</resources>

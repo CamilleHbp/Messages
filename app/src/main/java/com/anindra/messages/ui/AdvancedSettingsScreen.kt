@@ -81,7 +81,7 @@ onOpenAccessibility: () -> Unit = {},
     var retentionTrashDays by remember(revision) { mutableStateOf(vm.settings.retentionTrashDays) }
     var retentionSpamDays by remember(revision) { mutableStateOf(vm.settings.retentionSpamDays) }
     var fontDialog by remember { mutableStateOf(false) }
-    var keywordsDialog by remember { mutableStateOf(false) }
+    var keywordsDialog by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var diagReport by remember { mutableStateOf<String?>(null) }
 
     Scaffold(
@@ -111,6 +111,13 @@ onOpenAccessibility: () -> Unit = {},
                 title = stringResource(R.string.settings_link_behaviour_title),
                 subtitle = stringResource(R.string.settings_link_behaviour_subtitle),
                 onClick = onOpenLinks
+                )
+                SettingsRow(
+                    position = RowPosition.MIDDLE,
+                    title = stringResource(R.string.screen_unknown_senders),
+                    subtitle = stringResource(R.string.screen_unknown_senders_summary),
+                    checked = vm.settings.screenUnknownSenders,
+                    onChecked = com.anindra.messages.ui.rememberScreenUnknownSenders(vm.settings)
                 )
                 SettingsRow(
                 position = RowPosition.MIDDLE,
@@ -285,6 +292,7 @@ onOpenAccessibility: () -> Unit = {},
             keywords = vm.settings.blockedKeywords.sorted(),
             onAdd = { vm.addBlockedKeyword(it) },
             onRemove = { vm.removeBlockedKeyword(it) },
+            onImport = vm::importBlockedKeywords,
             onDismiss = { keywordsDialog = false }
         )
     }

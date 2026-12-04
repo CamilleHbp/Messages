@@ -568,6 +568,18 @@ class Repository(private val context: Context) {
     private val notifyHandler = Handler(notifyThread.looper)
     private val notifyRunnable = Runnable { listeners.forEach { it() } }
 
+    fun observeChatShortcuts() {
+        val refresh: () -> Unit = {
+            try {
+                com.anindra.messages.ChatShortcuts.refresh(context, ::conversationByIdBlocking)
+            } catch (_: IllegalStateException) {
+                // Android makes launcher shortcuts unavailable while the user is locked.
+            }
+        }
+        listeners += refresh
+        notifyHandler.post { refresh() }
+    }
+
     fun notifyChanged() {
         notifyHandler.removeCallbacks(notifyRunnable)
         notifyHandler.postDelayed(notifyRunnable, 100)
@@ -589,7 +601,7 @@ class Repository(private val context: Context) {
                FROM conversations c
                LEFT JOIN participants p ON p.normalized_destination = c.address
                WHERE c.deleted_at=0 AND (c.blocked=1 OR c.draft<>'' OR c.composer<>'' OR
-                   NOT EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id=c.id AND m.blocked_reason='blocked_keyword') OR
+                   NOT EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id=c.id AND m.blocked_reason!='') OR
                    EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id=c.id AND m.deleted_at=0))
                ORDER BY c.pinned DESC, c.timestamp DESC""",
             null
@@ -627,7 +639,7 @@ class Repository(private val context: Context) {
         db.readableDatabase.rawQuery(
             """SELECT c.id,c.address,c.name,c.snippet,c.timestamp,c.unread_count,c.last_is_me,
                c.archived,c.pinned,c.draft,c.draft_date,c.deleted_at,
-               COALESCE(p.display_destination, c.address), c.group_title, $RECIPIENT_COUNT, c.preferred_reply_sim, c.group_mms
+               COALESCE(p.display_destination, c.address), c.group_title, $RECIPIENT_COUNT, c.preferred_reply_sim, c.group_mms, c.blocked
                FROM conversations c
                LEFT JOIN participants p ON p.normalized_destination = c.address
                WHERE c.id=? AND c.deleted_at=0""",
@@ -651,7 +663,7 @@ class Repository(private val context: Context) {
                     groupTitle = c.getString(13).orEmpty(),
                     recipientCount = c.getInt(14),
                     preferredReplySim = c.getInt(15),
-                    groupMms = c.getInt(16) != 0
+                    groupMms = c.getInt(16) != 0, blocked = c.getInt(17) != 0
                 )
             }
         }
@@ -997,12 +1009,14 @@ class Repository(private val context: Context) {
         newId
     }
 
-    suspend fun conversationByIdSuspend(id: Long): Conversation? = runOnIoAsync {
+    suspend fun conversationByIdSuspend(id: Long): Conversation? = runOnIoAsync { conversationByIdBlocking(id) }
+
+    private fun conversationByIdBlocking(id: Long): Conversation? {
         var found: Conversation? = null
         db.readableDatabase.rawQuery(
             """SELECT c.id,c.address,c.name,c.snippet,c.timestamp,c.unread_count,c.last_is_me,
                c.archived,c.pinned,c.draft,c.draft_date,
-               COALESCE(p.display_destination, c.address), c.group_title, $RECIPIENT_COUNT, c.preferred_reply_sim, c.group_mms
+               COALESCE(p.display_destination, c.address), c.group_title, $RECIPIENT_COUNT, c.preferred_reply_sim, c.group_mms, c.blocked
                FROM conversations c
                LEFT JOIN participants p ON p.normalized_destination = c.address
                WHERE c.id=? AND c.deleted_at=0""",
@@ -1024,10 +1038,10 @@ class Repository(private val context: Context) {
                 groupTitle = c.getString(12).orEmpty(),
                 recipientCount = c.getInt(13),
                 preferredReplySim = c.getInt(14),
-                groupMms = c.getInt(15) != 0
+                groupMms = c.getInt(15) != 0, blocked = c.getInt(16) != 0
             )
         }
-        found
+        return found
     }
 
     /**
@@ -1451,17 +1465,18 @@ class Repository(private val context: Context) {
     /** Stores a keyword-blocked message soft-deleted, so it is listed under
      *  Spam & blocked → Messages rather than the conversation. No notification
      *  and no unread badge, and a trashed conversation stays trashed. */
-    fun receiveBlockedMessage(address: String, body: String, sysId: Long = 0L, subId: Int = -1): Long {
+    fun receiveBlockedMessage(address: String, body: String, sysId: Long = 0L, subId: Int = -1,
+                              kind: InboundKind = InboundKind.BLOCKED_KEYWORD): Long {
         val now = System.currentTimeMillis()
         val clean = MessageBody.normalize(body)
         val convoId =
-            getOrCreateConversationBlocking(address, null, subId, InboundKind.BLOCKED_KEYWORD)
+            getOrCreateConversationBlocking(address, null, subId, kind, privateOnly = kind == InboundKind.UNKNOWN_SENDER)
         db.writableDatabase.execSQL(
             """INSERT INTO messages(conversation_id,body,timestamp,is_me,status,sys_id,transport,sub_id,
                deleted_at,blocked_reason) VALUES(?,?,?,?,?,?,?,?,?,?)""",
             arrayOf<Any?>(
                 convoId, clean, now, 0, "received", sysId, MmsSupport.TRANSPORT_SMS, subId,
-                now, TrashReason.BLOCKED_KEYWORD
+                now, requireNotNull(kind.folderReason)
             )
         )
         refreshConversationSnippetFor(convoId)
@@ -1474,12 +1489,13 @@ class Repository(private val context: Context) {
         val out = mutableListOf<BlockedMessage>()
         db.readableDatabase.rawQuery(FolderRows.BLOCKED_SELECT, null).use { c ->
             while (c.moveToNext()) {
+                val sender = c.getString(7).orEmpty().ifBlank { c.getString(FolderRows.COL_ADDRESS) }
                 out.add(
                     FolderRows.blockedMessage(
                         id = c.getLong(FolderRows.COL_ID),
                         conversationId = c.getLong(FolderRows.COL_CONVERSATION_ID),
-                        address = c.getString(FolderRows.COL_ADDRESS),
-                        name = c.getString(FolderRows.COL_NAME),
+                        address = sender,
+                        name = if (sender == c.getString(FolderRows.COL_ADDRESS)) c.getString(FolderRows.COL_NAME) else sender,
                         body = c.getString(FolderRows.COL_BODY),
                         timestamp = c.getLong(FolderRows.COL_TIMESTAMP),
                         blockedReason = c.getString(FolderRows.COL_BLOCKED_REASON)
@@ -1526,10 +1542,19 @@ class Repository(private val context: Context) {
      *  what makes it visible again, since the folder lists only rows that still
      *  carry one. */
     fun returnBlockedMessageToChat(messageId: Long) {
-        db.writableDatabase.execSQL(
-            "UPDATE messages SET deleted_at=0,blocked_reason='' WHERE id=? AND blocked_reason!=''",
-            arrayOf(messageId)
-        )
+        val database = db.writableDatabase
+        database.beginTransaction()
+        try {
+            val conversationId = database.rawQuery(
+                "SELECT conversation_id FROM messages WHERE id=? AND blocked_reason!=''", arrayOf(messageId.toString())
+            ).use { if (!it.moveToFirst()) return else it.getLong(0) }
+            database.execSQL("UPDATE messages SET deleted_at=0,blocked_reason='' WHERE id=?", arrayOf(messageId))
+            database.execSQL("UPDATE conversations SET deleted_at=0 WHERE id=? AND deleted_at>0", arrayOf(conversationId))
+            refreshConversationSnippetFor(conversationId)
+            database.setTransactionSuccessful()
+        } finally {
+            database.endTransaction()
+        }
         notifyChanged()
     }
 
@@ -3704,6 +3729,11 @@ class Repository(private val context: Context) {
         affected == 1
     }
 
+    fun classifyIncoming(address: String, body: String): InboundKind =
+        InboundIngest.classify(isAddressBlocked(address), body, settings.blockedKeywords) {
+            settings.screenUnknownSenders && SenderContacts.isAbsent(context, address)
+        }
+
     private val contactCache = ContactNameCache()
 
     fun contactNameFor(address: String): String? =
@@ -4404,9 +4434,8 @@ class Repository(private val context: Context) {
                         ).use { if (it.moveToFirst()) it.getLong(0) to it.getString(1) else null }
                         if (existingRow == null) {
                             val address = canonical(message.address).ifEmpty { message.address }
-                            val kind = if (message.isMe) InboundKind.NORMAL else InboundIngest.classify(
-                                isAddressBlocked(address), message.content.caption, settings.blockedKeywords)
-                            val cid = if (kind == InboundKind.NORMAL) resolveMmsConversation(message, address, database)
+                            val kind = if (message.isMe) InboundKind.NORMAL else classifyIncoming(address, message.content.caption)
+                            val cid = if (kind == InboundKind.NORMAL || kind == InboundKind.UNKNOWN_SENDER) resolveMmsConversation(message, address, database)
                                 else getOrCreateConversationBlocking(address, subId = message.subId, kind = kind, privateOnly = true)
                             val localMessageId = database.insertOrThrow("messages", null, ContentValues().apply {
                                 put("conversation_id", cid)
@@ -4420,9 +4449,9 @@ class Repository(private val context: Context) {
                                 put("media_type", message.content.mediaType)
                                 put("rich_parts", RichPart.encode(message.content.richParts))
                                 put("audio_part_ids", message.content.audioIds.joinToString(","))
-                                if (kind == InboundKind.BLOCKED_KEYWORD) {
+                                if (kind.folderReason != null) {
                                     put("deleted_at", System.currentTimeMillis())
-                                    put("blocked_reason", TrashReason.BLOCKED_KEYWORD)
+                                    put("blocked_reason", kind.folderReason)
                                 }
                                 put("photo_part_ids", message.content.imageIds.joinToString(","))
                                 put("media_uri", message.content.imageId?.let { "content://mms/part/$it" } ?: "")

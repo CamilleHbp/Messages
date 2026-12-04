@@ -1,0 +1,6 @@
+<resources>
+    <string name="chat_sound_settings">音とバイブレーション</string>
+    <string name="chat_sound_reset">アプリの標準の通知設定を使用</string>
+    <string name="chat_sound_channel">会話 %1$d</string>
+    <string name="chat_sound_unavailable">通知設定を開けません</string>
+</resources>

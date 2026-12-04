@@ -1,0 +1,6 @@
+<resources>
+    <string name="copy_chat_transcript">会話記録をコピー</string>
+    <string name="shortcut_add">ランチャーにショートカットを追加</string>
+    <string name="shortcut_remove">ランチャーのショートカットを削除</string>
+    <string name="shortcut_unavailable">ショートカットを更新できませんでした。上限を確認するか、後でもう一度お試しください。</string>
+</resources>

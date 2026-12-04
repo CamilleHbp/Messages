@@ -26,6 +26,7 @@ class MessagesApplication : Application() {
         // Synchronous and before the first Activity, so the recovery cannot race
         // a reader that is about to open (and recreate) the live file.
         repository.recoverInterruptedImport()
+        repository.observeChatShortcuts()
         val startupSettings = repository.settings
         PeriodicBackupScheduler.apply(
             this,

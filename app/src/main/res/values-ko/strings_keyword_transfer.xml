@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="keyword_file_added">추가한 키워드: %1$d개</string>
+    <string name="keyword_file_saved">키워드 목록을 저장했습니다</string>
+    <string name="keyword_file_failed">키워드 목록을 읽거나 쓸 수 없습니다</string>
+</resources>

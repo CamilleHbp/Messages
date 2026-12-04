@@ -65,7 +65,7 @@ class RetentionPolicyTest {
     fun keywordBlockedMessagesAreAgedByTheirOwnDeletedAt() {
         val sql = RetentionPolicy.KEYWORD_BLOCKED_SQL
         assertTrue(sql.contains("deleted_at>0"))
-        assertTrue(sql.contains("blocked_reason!=''"))
+        assertTrue(sql.contains("blocked_reason='blocked_keyword'"))
         assertTrue(sql.contains("deleted_at<?"))
     }
 

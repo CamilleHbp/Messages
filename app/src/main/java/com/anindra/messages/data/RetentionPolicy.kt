@@ -28,7 +28,7 @@ object RetentionPolicy {
     const val TRASHED_SQL = "deleted_at>0 AND deleted_at<?"
 
     /** Keyword-blocked messages, which never touch their conversation. */
-    const val KEYWORD_BLOCKED_SQL = "deleted_at>0 AND blocked_reason!='' AND deleted_at<?"
+    const val KEYWORD_BLOCKED_SQL = "deleted_at>0 AND blocked_reason='${TrashReason.BLOCKED_KEYWORD}' AND deleted_at<?"
 
     /** Blocked senders are aged from blocked_at, the moment the number was
      *  blocked, not from their last message. Ageing by activity meant a blocked

@@ -1,0 +1,6 @@
+<resources>
+    <string name="copy_chat_transcript">Kopiuj zapis rozmowy</string>
+    <string name="shortcut_add">Dodaj skrót do programu uruchamiającego</string>
+    <string name="shortcut_remove">Usuń skrót z programu uruchamiającego</string>
+    <string name="shortcut_unavailable">Nie udało się zaktualizować skrótu. Sprawdź limit skrótów lub spróbuj ponownie później.</string>
+</resources>

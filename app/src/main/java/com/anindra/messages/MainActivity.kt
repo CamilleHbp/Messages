@@ -283,6 +283,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         settings.blockedKeywords = settings.blockedKeywords + kw
     }
 
+    fun importBlockedKeywords(keywords: List<String>): Int {
+        val existing = settings.blockedKeywords
+        val merged = com.anindra.messages.data.KeywordTransfer.merge(existing, keywords)
+        if (merged.size != existing.size) settings.blockedKeywords = merged
+        return merged.size - existing.size
+    }
+
     fun removeBlockedKeyword(keyword: String) {
         settings.blockedKeywords = settings.blockedKeywords - keyword
     }
@@ -1098,7 +1105,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putString("composer_route", navRoute.takeIf { it in setOf("chat", "new", "opening") } ?: "list")
+        outState.putString("composer_route", navRoute.takeIf { it in setOf("chat", "new", "opening", "advanced") } ?: "list")
         pendingNotificationConversationId?.let { outState.putLong("composer_notification_id", it) }
         outState.putString("composer_address", pendingOpenAddress)
         outState.putBoolean("reading_contact_share", contactShareJob?.isActive == true)
@@ -1319,7 +1326,10 @@ class MainActivity : FragmentActivity() {
                     val repo = (application as com.anindra.messages.MessagesApplication).repository
                     val targetId = pendingNotificationConversationId
                     val id = if (targetId != null) {
-                        repo.conversationByIdSuspend(targetId)?.id ?: 0L
+                        val chat = repo.conversationByIdSuspend(targetId)
+                        if (intent.action == ChatShortcuts.ACTION &&
+                            (!ChatShortcuts.eligible(chat, addr) || !withContext(Dispatchers.IO) { ChatShortcuts.chosen(this@MainActivity, targetId) })) 0L
+                        else chat?.id ?: 0L
                     } else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                         repo.conversationIdForAddress(addr) ?: repo.getOrCreateConversationBlocking(addr)
                     }

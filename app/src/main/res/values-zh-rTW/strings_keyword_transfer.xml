@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="keyword_file_added">已新增關鍵字數量：%1$d</string>
+    <string name="keyword_file_saved">已儲存關鍵字清單</string>
+    <string name="keyword_file_failed">無法讀取或寫入關鍵字清單</string>
+</resources>

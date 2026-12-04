@@ -1,0 +1,6 @@
+<resources>
+    <string name="copy_chat_transcript">نسخ نص المحادثة</string>
+    <string name="shortcut_add">إضافة اختصار إلى المشغّل</string>
+    <string name="shortcut_remove">إزالة اختصار المشغّل</string>
+    <string name="shortcut_unavailable">تعذّر على أندرويد تحديث الاختصار. تحقق من حد الاختصارات أو حاول لاحقًا.</string>
+</resources>

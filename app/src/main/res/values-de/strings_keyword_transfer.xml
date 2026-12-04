@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="keyword_file_added">Hinzugefügte Schlüsselwörter: %1$d</string>
+    <string name="keyword_file_saved">Schlüsselwortliste gespeichert</string>
+    <string name="keyword_file_failed">Schlüsselwortliste konnte nicht gelesen oder geschrieben werden</string>
+</resources>

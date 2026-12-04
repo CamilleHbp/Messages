@@ -63,6 +63,14 @@ object NotificationHelper {
         }
     }
 
+    fun openChatSoundSettings(context: Context, conversationId: Long): Boolean {
+        ensureChannel(context)
+        return ChatNotificationChannel.open(context, conversationId, channelId(context))
+    }
+
+    private fun channelForChat(context: Context, conversationId: Long?): String =
+        conversationId?.takeIf { it > 0 }?.let { ChatNotificationChannel.active(context, it)?.id } ?: channelId(context)
+
     /** Uri for a picker selection, or null when "Default (system)" is chosen. */
     private fun soundUriFor(context: Context, selection: String): Uri? =
         when (selection) {
@@ -355,7 +363,7 @@ object NotificationHelper {
         // it groups the notification under "silent", which suppresses the
         // heads-up popup; the receive-sound-off case is handled by the channel
         // playing the bundled silent clip instead.
-        val builder = NotificationCompat.Builder(context, channelId(context))
+        val builder = NotificationCompat.Builder(context, channelForChat(context, convoId))
             .setSmallIcon(R.drawable.ic_stat_message)
             .setContentTitle(title)
             .setContentText(text)
@@ -439,6 +447,7 @@ object NotificationHelper {
 
         val app = context.applicationContext as com.anindra.messages.MessagesApplication
         val convoId = conversationId ?: app.repository.conversationIdForAddress(to)
+        if (convoId != null && !app.repository.getConversationNotificationsEnabledBlocking(convoId)) return
         val failId = (convoId ?: to.hashCode().toLong()).toInt()
 
         // "failed" tag decouples failure notifications from incoming-message ids
@@ -458,7 +467,7 @@ object NotificationHelper {
         val failText = if (preview == NotificationPreview.HIDDEN) context.getString(R.string.notif_send_fail_private)
             else String.format(context.getString(R.string.notif_send_fail), to)
 
-        val notif = NotificationCompat.Builder(context, channelId(context))
+        val notif = NotificationCompat.Builder(context, channelForChat(context, convoId))
             .setSmallIcon(R.drawable.ic_stat_message)
             .setContentTitle(context.getString(R.string.notif_not_delivered))
             .setContentText(failText)
