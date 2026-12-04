@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="keyword_file_added">Mots-clés ajoutés : %1$d</string>
+    <string name="keyword_file_saved">Liste de mots-clés enregistrée</string>
+    <string name="keyword_file_failed">Impossible de lire ou d’écrire la liste de mots-clés</string>
+</resources>

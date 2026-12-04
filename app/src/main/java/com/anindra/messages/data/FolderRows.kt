@@ -20,7 +20,7 @@ internal object FolderRows {
     const val COL_DELETED_AT = 6
 
     const val BLOCKED_SELECT =
-        "SELECT m.id,m.conversation_id,c.address,c.name,m.body,m.timestamp,m.blocked_reason " +
+        "SELECT m.id,m.conversation_id,c.address,c.name,m.body,m.timestamp,m.blocked_reason,m.address " +
             "FROM messages m JOIN conversations c ON c.id=m.conversation_id " +
             "WHERE m.blocked_reason!='' AND m.deleted_at>0 ORDER BY m.timestamp DESC"
 

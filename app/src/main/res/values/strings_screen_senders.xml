@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="screen_unknown_senders">Screen unknown senders</string>
+    <string name="screen_unknown_senders_summary">Move messages from senders outside your contacts to Spam &amp; blocked.</string>
+    <string name="screen_unknown_contacts_required">Allow Contacts access to screen unknown senders.</string>
+</resources>

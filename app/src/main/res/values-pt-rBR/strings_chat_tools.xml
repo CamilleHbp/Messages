@@ -1,0 +1,6 @@
+<resources>
+    <string name="copy_chat_transcript">Copiar transcrição</string>
+    <string name="shortcut_add">Adicionar atalho ao iniciador</string>
+    <string name="shortcut_remove">Remover atalho do iniciador</string>
+    <string name="shortcut_unavailable">O Android não conseguiu atualizar o atalho. Confira o limite ou tente novamente mais tarde.</string>
+</resources>

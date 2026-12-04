@@ -126,6 +126,7 @@ private fun BlockedKeywordsDialogPreview() {
             keywords = listOf("WIN", "prize", "claim now"),
             onAdd = {},
             onRemove = {},
+            onImport = { it.size },
             onDismiss = {}
         )
     }

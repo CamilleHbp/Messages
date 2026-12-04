@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="screen_unknown_senders">Filtrer les expéditeurs inconnus</string>
+    <string name="screen_unknown_senders_summary">Déplacer les messages des expéditeurs absents de vos contacts vers Spam et bloqués.</string>
+    <string name="screen_unknown_contacts_required">Autorisez l’accès aux contacts pour filtrer les expéditeurs inconnus.</string>
+</resources>

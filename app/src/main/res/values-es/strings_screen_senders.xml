@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="screen_unknown_senders">Filtrar remitentes desconocidos</string>
+    <string name="screen_unknown_senders_summary">Mueve los mensajes de quienes no están en tus contactos a Spam y bloqueados.</string>
+    <string name="screen_unknown_contacts_required">Permite el acceso a los contactos para filtrar remitentes desconocidos.</string>
+</resources>

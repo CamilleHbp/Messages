@@ -1,0 +1,6 @@
+<resources>
+    <string name="chat_sound_settings">소리 및 진동</string>
+    <string name="chat_sound_reset">앱 기본 알림 설정 사용</string>
+    <string name="chat_sound_channel">대화 %1$d</string>
+    <string name="chat_sound_unavailable">알림 설정을 열 수 없습니다</string>
+</resources>

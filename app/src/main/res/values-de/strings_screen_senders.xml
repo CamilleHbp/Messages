@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="screen_unknown_senders">Unbekannte Absender filtern</string>
+    <string name="screen_unknown_senders_summary">Nachrichten von Absendern außerhalb deiner Kontakte nach „Spam und blockiert“ verschieben.</string>
+    <string name="screen_unknown_contacts_required">Erlaube den Zugriff auf Kontakte, um unbekannte Absender zu filtern.</string>
+</resources>

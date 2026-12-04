@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="screen_unknown_senders">篩選陌生寄件者</string>
+    <string name="screen_unknown_senders_summary">將通訊錄以外的寄件者傳來的訊息移至「垃圾訊息和已封鎖」。</string>
+    <string name="screen_unknown_contacts_required">請允許存取通訊錄，以便篩選陌生寄件者。</string>
+</resources>

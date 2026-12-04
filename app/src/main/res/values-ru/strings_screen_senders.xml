@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="screen_unknown_senders">Фильтровать неизвестных отправителей</string>
+    <string name="screen_unknown_senders_summary">Перемещать сообщения от отправителей вне списка контактов в раздел «Спам и заблокированные».</string>
+    <string name="screen_unknown_contacts_required">Разрешите доступ к контактам для фильтрации неизвестных отправителей.</string>
+</resources>

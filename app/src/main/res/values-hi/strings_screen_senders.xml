@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="screen_unknown_senders">अनजान प्रेषकों को फ़िल्टर करें</string>
+    <string name="screen_unknown_senders_summary">आपके संपर्कों में न होने वाले प्रेषकों के संदेश स्पैम और ब्लॉक किए गए संदेशों में भेजें।</string>
+    <string name="screen_unknown_contacts_required">अनजान प्रेषकों को फ़िल्टर करने के लिए संपर्कों का ऐक्सेस दें।</string>
+</resources>

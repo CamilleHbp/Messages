@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="keyword_file_added">Добавлено ключевых слов: %1$d</string>
+    <string name="keyword_file_saved">Список ключевых слов сохранён</string>
+    <string name="keyword_file_failed">Не удалось прочитать или записать список ключевых слов</string>
+</resources>

@@ -1,5 +1,18 @@
 package com.anindra.messages.ui
 
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import com.anindra.messages.data.KeywordTransfer
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -9,10 +22,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Block
@@ -46,9 +59,51 @@ fun BlockedKeywordsDialog(
     keywords: List<String>,
     onAdd: (String) -> Unit,
     onRemove: (String) -> Unit,
+    onImport: (List<String>) -> Int,
     onDismiss: () -> Unit
 ) {
     var input by remember { mutableStateOf("") }
+
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var transferring by remember { mutableStateOf(false) }
+    fun reportFailure() = Toast.makeText(context, R.string.keyword_file_failed, Toast.LENGTH_LONG).show()
+
+    fun transfer(work: suspend () -> String) {
+        scope.launch {
+            transferring = true
+            try {
+                Toast.makeText(context, work(), Toast.LENGTH_SHORT).show()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                reportFailure()
+            } finally {
+                transferring = false
+            }
+        }
+    }
+
+    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) transfer {
+            val imported = withContext(Dispatchers.IO) {
+                val json = context.isJsonKeywordFile(uri)
+                requireNotNull(context.contentResolver.openInputStream(uri)).use { KeywordTransfer.read(it, json) }
+            }
+            context.getString(R.string.keyword_file_added, onImport(imported))
+        }
+    }
+    fun write(uri: Uri?, json: Boolean) {
+        if (uri != null) transfer {
+            withContext(Dispatchers.IO) {
+                val encoded = KeywordTransfer.encode(keywords, json)
+                requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { it.write(encoded) }
+            }
+            context.getString(R.string.keyword_file_saved)
+        }
+    }
+    val saveText = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { write(it, false) }
+    val saveJson = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { write(it, true) }
 
     fun submit() {
         val keyword = input.trim()
@@ -105,6 +160,18 @@ fun BlockedKeywordsDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth()) {
+                    TextButton(enabled = !transferring, onClick = {
+                        try { open.launch(arrayOf("text/plain", "application/json")) }
+                        catch (_: android.content.ActivityNotFoundException) { reportFailure() }
+                    }) { Text(stringResource(R.string.transfer_log_import)) }
+                    TextButton(enabled = !transferring && keywords.isNotEmpty(), onClick = {
+                        try {
+                            if (KeywordTransfer.requiresJson(keywords)) saveJson.launch("blocked-keywords.json")
+                            else saveText.launch("blocked-keywords.txt")
+                        } catch (_: android.content.ActivityNotFoundException) { reportFailure() }
+                    }) { Text(stringResource(R.string.transfer_log_export)) }
+                }
                 if (keywords.isEmpty()) {
                     Column(
                         modifier = Modifier
@@ -131,12 +198,8 @@ fun BlockedKeywordsDialog(
                         shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(
-                            Modifier
-                                .heightIn(max = 260.dp)
-                                .verticalScroll(rememberScrollState())
-                        ) {
-                            keywords.forEachIndexed { index, keyword ->
+                        LazyColumn(Modifier.heightIn(max = 260.dp)) {
+                            itemsIndexed(keywords, key = { _, keyword -> keyword }) { index, keyword ->
                                 if (index > 0) {
                                     HorizontalDivider(
                                         modifier = Modifier.padding(start = 16.dp),
@@ -172,4 +235,11 @@ fun BlockedKeywordsDialog(
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_close)) }
         }
     )
+}
+
+private fun Context.isJsonKeywordFile(uri: Uri): Boolean {
+    if (contentResolver.getType(uri) == "application/json") return true
+    return contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+        it.moveToFirst() && it.getString(0).orEmpty().endsWith(".json", ignoreCase = true)
+    } == true
 }

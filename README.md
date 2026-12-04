@@ -73,6 +73,8 @@ Picture MMS submission follows [Fossify Messages](https://github.com/FossifyOrg/
 
 [Fossify Messages](https://github.com/FossifyOrg/Messages/tree/314d2322498ecb1c0c3b7223b8aa61901a251a80) also inspired the SMS segment counter, message-specific notification deletion, SIM-aware replies, and support for multiple incoming pictures. Its MMS filtering, attachment backups, multi-photo sending, group format choice, and audio player also informed the corresponding features here. Its send-error explanations, scheduled attachments, contact cards, video attachments, and SMS character simplification informed the corresponding features as well. This fork also drew on Fossify’s notification visibility settings, scheduled-message editor, vCard sharing, image-size controls, and [SMS failure descriptions and their translations](https://github.com/FossifyOrg/Messages/blob/314d2322498ecb1c0c3b7223b8aa61901a251a80/app/src/main/kotlin/org/fossify/messages/messaging/SendingErrors.kt).
 
+Per-chat notification sounds, unknown-sender screening, chat transcripts, blocked-keyword file exchange, and chosen-chat shortcuts were inspired by [Fossify Messages](https://github.com/FossifyOrg/Messages/tree/314d2322498ecb1c0c3b7223b8aa61901a251a80).
+
 ## License
 
 This project is licensed under the GNU General Public License v3.0 - see the [LICENSE](LICENSE) file for details.

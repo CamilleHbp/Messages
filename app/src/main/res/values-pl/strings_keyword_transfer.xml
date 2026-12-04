@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="keyword_file_added">Liczba dodanych słów kluczowych: %1$d</string>
+    <string name="keyword_file_saved">Zapisano listę słów kluczowych</string>
+    <string name="keyword_file_failed">Nie udało się odczytać ani zapisać listy słów kluczowych</string>
+</resources>

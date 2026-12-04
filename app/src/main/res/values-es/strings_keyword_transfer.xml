@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="keyword_file_added">Palabras clave añadidas: %1$d</string>
+    <string name="keyword_file_saved">Lista de palabras clave guardada</string>
+    <string name="keyword_file_failed">No se pudo leer o escribir la lista de palabras clave</string>
+</resources>

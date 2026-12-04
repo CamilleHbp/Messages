@@ -996,22 +996,30 @@ fun ChatScreen(
         clearSelection()
     }
 
-    fun selectedText(): String {
-        val byId = messages.associateBy { it.id }
-        return selectedMessageIds
-            .mapNotNull { byId[it] }
-            .joinToString("\n") { m ->
-                val hidden = MessageLockState.isHidden(m.locked, m.id, unlockedIds)
-                when {
-                    hidden -> "@Lock"
-                    vm.settings.hideLinks -> hideUrls(m.body)
-                    else -> m.body
-                }
-            }
+    fun visibleCopyBody(message: Message): String = when {
+        MessageLockState.isHidden(message.locked, message.id, unlockedIds) -> "@Lock"
+        vm.settings.hideLinks -> hideUrls(message.body)
+        else -> message.body
     }
 
-    fun copySelection() {
-        val text = selectedText()
+    fun selectedText(): String {
+        val byId = messages.associateBy { it.id }
+        return selectedMessageIds.mapNotNull { byId[it] }.joinToString("\n", transform = ::visibleCopyBody)
+    }
+
+    fun copySelection(transcript: Boolean = false) {
+        val text = if (transcript) {
+            val date = android.text.format.DateFormat.getDateFormat(context)
+            val clock = android.text.format.DateFormat.getTimeFormat(context)
+            ChatTranscript.format(messages.filter { it.id in selectedMessageIds }, sender = { message ->
+                val address = message.address.ifBlank { convo?.address.orEmpty() }
+                if (message.isMe) context.getString(R.string.notif_you)
+                else vm.contactNameFor(address) ?: convo?.name?.takeIf { convo?.recipientCount == 1 && convo?.address == address && it.isNotBlank() } ?: address
+            }, time = { millis ->
+                val instant = java.util.Date(millis)
+                "${date.format(instant)} ${clock.format(instant)}"
+            }, visibleBody = ::visibleCopyBody)
+        } else selectedText()
         if (text.isNotBlank()) {
             val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
             cm.setPrimaryClip(android.content.ClipData.newPlainText(context.getString(R.string.chat_messages_label), text))
@@ -1321,6 +1329,7 @@ fun ChatScreen(
                         ?.let { m -> { saveMessageImage(m.id) } },
                     onClose = { clearSelection() },
                     onCopy = { copySelection() },
+                    onTranscript = { copySelection(transcript = true) },
                     onForward = { forwardSelection() },
                     onShare = { shareSelection() },
                     onViewDetails = {
@@ -2018,6 +2027,7 @@ internal fun MessageSelectionToolbar(
     onSaveImage: (() -> Unit)?,
     onClose: () -> Unit,
     onCopy: () -> Unit,
+    onTranscript: () -> Unit,
     onForward: () -> Unit,
     onShare: () -> Unit,
     onViewDetails: () -> Unit,
@@ -2073,6 +2083,10 @@ internal fun MessageSelectionToolbar(
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.chat_select_all)) },
                             onClick = { overflow = false; onSelectAll() }
+                        )
+                        if (count > 1) DropdownMenuItem(
+                            text = { Text(stringResource(R.string.copy_chat_transcript)) },
+                            onClick = { overflow = false; onTranscript() }
                         )
                         if (onSelectText != null) {
                             DropdownMenuItem(
@@ -2213,6 +2227,13 @@ internal fun ChatTopBar(
     onSearch: () -> Unit
 ) {
     val context = LocalContext.current
+    val shortcutScope = rememberCoroutineScope()
+    val chosenShortcut by produceState<Boolean?>(null, convo?.id, menuOpen) {
+        value = null
+        if (menuOpen && convo != null) value = withContext(Dispatchers.IO) {
+            com.anindra.messages.ChatShortcuts.chosen(context, convo.id)
+        }
+    }
     TopAppBar(
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = MaterialTheme.colorScheme.chatBar
@@ -2283,6 +2304,22 @@ internal fun ChatTopBar(
                         text = { Text(stringResource(R.string.chat_details)) },
                         onClick = { onMenuDismiss(); onOpenDetails() }
                     )
+                    if (convo != null && !numberIsBlocked && !convo.blocked) {
+                        val chosen = chosenShortcut
+                        DropdownMenuItem(
+                            enabled = chosen != null,
+                            text = { Text(stringResource(if (chosen == true) R.string.shortcut_remove else R.string.shortcut_add)) },
+                            onClick = {
+                                onMenuDismiss()
+                                shortcutScope.launch {
+                                    val updated = withContext(Dispatchers.IO) {
+                                        com.anindra.messages.ChatShortcuts.set(context, convo, chosen != true)
+                                    }
+                                    if (!updated) Toast.makeText(context, R.string.shortcut_unavailable, Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        )
+                    }
                     if (SimSwitcher.shouldShowSwitch(sims.size)) {
                         sims.sortedBy { it.slotIndex }.forEach { sub ->
                             val carrier = sub.carrierName?.ifBlank { null }

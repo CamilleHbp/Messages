@@ -73,6 +73,8 @@ import kotlinx.coroutines.Dispatchers
 import com.anindra.messages.R
 import com.anindra.messages.AppViewModel
 import kotlinx.coroutines.withContext
+import com.anindra.messages.sms.ChatNotificationChannel
+import com.anindra.messages.sms.NotificationHelper
 import com.anindra.messages.data.SavedContact
 import com.anindra.messages.data.ContactLookup
 
@@ -104,6 +106,7 @@ onBack: () -> Unit,
     val notificationsEnabled by vm.conversationNotificationsEnabledFlow(conversationId)
         .collectAsState(initial = true)
     var notifState by remember(notificationsEnabled) { mutableStateOf(notificationsEnabled) }
+    var customSound by remember(conversationId) { mutableStateOf(ChatNotificationChannel.active(context, conversationId) != null) }
     var confirmGroupMms by remember(conversationId) { mutableStateOf(false) }
     var showBlockDialog by remember { mutableStateOf(false) }
     var numberIsBlocked by remember { mutableStateOf(false) }
@@ -338,6 +341,27 @@ onBack: () -> Unit,
                         )
                     }
                 )
+                DetailCardRow(
+                    icon = Icons.Rounded.Notifications,
+                    title = stringResource(R.string.chat_sound_settings),
+                    onClick = {
+                        if (NotificationHelper.openChatSoundSettings(context, conversationId)) {
+                            customSound = true
+                        } else {
+                            android.widget.Toast.makeText(context, R.string.chat_sound_unavailable, android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                )
+                if (customSound) {
+                    DetailCardRow(
+                        icon = Icons.Rounded.Notifications,
+                        title = stringResource(R.string.chat_sound_reset),
+                        onClick = {
+                            ChatNotificationChannel.reset(context, conversationId)
+                            customSound = false
+                        }
+                    )
+                }
                 if (isGroup) {
                     DetailCardRow(
                         icon = Icons.Rounded.Person,

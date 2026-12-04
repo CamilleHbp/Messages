@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="keyword_file_added">जोड़े गए कीवर्ड: %1$d</string>
+    <string name="keyword_file_saved">कीवर्ड सूची सहेजी गई</string>
+    <string name="keyword_file_failed">कीवर्ड सूची पढ़ी या लिखी नहीं जा सकी</string>
+</resources>

@@ -97,7 +97,7 @@ fun AdvancedSettingsScreen(
     var retentionTrashDays by remember(revision) { mutableStateOf(vm.settings.retentionTrashDays) }
     var retentionSpamDays by remember(revision) { mutableStateOf(vm.settings.retentionSpamDays) }
     var fontDialog by remember { mutableStateOf(false) }
-    var keywordsDialog by remember { mutableStateOf(false) }
+    var keywordsDialog by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var diagReport by remember { mutableStateOf<String?>(null) }
 
     Scaffold(
@@ -230,6 +230,12 @@ fun AdvancedSettingsScreen(
                             }
                         }
                     }
+                )
+                SettingsRow(
+                    title = stringResource(R.string.screen_unknown_senders),
+                    subtitle = stringResource(R.string.screen_unknown_senders_summary),
+                    checked = vm.settings.screenUnknownSenders,
+                    onChecked = com.anindra.messages.ui.rememberScreenUnknownSenders(vm.settings)
                 )
                 SettingsRow(
                     title = stringResource(R.string.keywords_title),
@@ -519,6 +525,7 @@ fun AdvancedSettingsScreen(
             keywords = vm.settings.blockedKeywords.sorted(),
             onAdd = { vm.addBlockedKeyword(it) },
             onRemove = { vm.removeBlockedKeyword(it) },
+            onImport = vm::importBlockedKeywords,
             onDismiss = { keywordsDialog = false }
         )
     }

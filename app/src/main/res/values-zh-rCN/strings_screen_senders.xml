@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="screen_unknown_senders">筛选陌生发件人</string>
+    <string name="screen_unknown_senders_summary">将通讯录以外的发件人发送的消息移至“垃圾信息和已屏蔽”。</string>
+    <string name="screen_unknown_contacts_required">请允许访问通讯录以筛选陌生发件人。</string>
+</resources>

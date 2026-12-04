@@ -4,7 +4,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.provider.Telephony
-import com.anindra.messages.data.InboundIngest
 import com.anindra.messages.data.InboundKind
 import com.anindra.messages.data.MessageBody
 import com.anindra.messages.data.ReactionFallback
@@ -53,13 +52,13 @@ class SmsReceiver : BroadcastReceiver() {
         for ((address, parts) in msgs.groupBy { it.originatingAddress!! }) {
             val body = MessageBody.normalize(parts.joinToString("") { it.messageBody!! })
 
-            when (InboundIngest.classify(repo.isAddressBlocked(address), body, repo.settings.blockedKeywords)) {
+            when (val kind = repo.classifyIncoming(address, body)) {
                 InboundKind.BLOCKED_NUMBER -> {
                     repo.receiveSpamMessage(address, body, subId = subId)
                     continue
                 }
-                InboundKind.BLOCKED_KEYWORD -> {
-                    repo.receiveBlockedMessage(address, body, subId = subId)
+                InboundKind.BLOCKED_KEYWORD, InboundKind.UNKNOWN_SENDER -> {
+                    repo.receiveBlockedMessage(address, body, subId = subId, kind = kind)
                     continue
                 }
                 InboundKind.NORMAL -> Unit

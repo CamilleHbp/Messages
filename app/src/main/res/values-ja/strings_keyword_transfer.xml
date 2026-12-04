@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="keyword_file_added">追加したキーワード数：%1$d</string>
+    <string name="keyword_file_saved">キーワードリストを保存しました</string>
+    <string name="keyword_file_failed">キーワードリストの読み書きができませんでした</string>
+</resources>
