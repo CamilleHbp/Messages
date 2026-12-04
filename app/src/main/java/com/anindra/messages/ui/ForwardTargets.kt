@@ -1,9 +1,14 @@
 package com.anindra.messages.ui
 
+import com.anindra.messages.data.AddressIdentity
 import com.anindra.messages.data.Conversation
 
-/** One row in the forward picker: a person, or a bare number the user typed. */
-data class ForwardTarget(val name: String?, val number: String)
+data class ForwardTarget(
+    val name: String?,
+    val number: String,
+    val conversationId: Long? = null,
+    val recipientCount: Int = 1
+)
 
 /**
  * Who a message can be forwarded to.
@@ -26,7 +31,7 @@ object ForwardTargets {
         conversations: List<Conversation>,
         query: String
     ): List<ForwardTarget> {
-        val queryDigits = digits(query)
+        val queryDigits = if (AddressIdentity.isNumberQuery(query)) digits(query) else ""
         val rows = LinkedHashMap<String, ForwardTarget>()
 
         contacts.forEach { contact ->
@@ -36,21 +41,26 @@ object ForwardTargets {
             }
         }
         conversations.sortedByDescending { it.timestamp }.forEach { conversation ->
-            val key = digits(conversation.address)
-            val name = conversation.name.ifBlank { null }
-            if (key.isNotEmpty() && key !in rows && (name != null || key != digits(query))) {
-                rows[key] = ForwardTarget(name, conversation.address)
+            val number = digits(conversation.address)
+            if (conversation.recipientCount > 1) {
+                rows["group/${conversation.id}"] = ForwardTarget(
+                    conversation.groupTitle.ifBlank { conversation.name }.ifBlank { null },
+                    conversation.address, conversation.id, conversation.recipientCount
+                )
+            } else if (number.isNotEmpty() && rows[number]?.conversationId == null) {
+                val name = rows[number]?.name ?: conversation.name.ifBlank { null }
+                rows[number] = ForwardTarget(name, conversation.address, conversation.id)
             }
         }
 
         val matched = rows.values.filter { matches(it, query, queryDigits) }
 
-        // A number the user typed that matched nobody is still a valid
-        // destination. Offered only when the search came up empty: inventing a
-        // "forward to 577 1010" row above a contact the same digits already found
-        // is worse than useless.
-        if (matched.isEmpty() && queryDigits.length >= MIN_TYPED_DIGITS) {
-            return listOf(ForwardTarget(null, query.trim()))
+        if (queryDigits.length >= MIN_TYPED_DIGITS) {
+            val exactGroup = matched.any { it.recipientCount > 1 && digits(it.number) == queryDigits }
+            val exactPerson = matched.any { it.recipientCount == 1 && digits(it.number) == queryDigits }
+            if (matched.isEmpty() || (exactGroup && !exactPerson)) {
+                return listOf(ForwardTarget(null, query.trim())) + matched
+            }
         }
         // No row cap: targets are ordered by contact name, so truncating hid
         // everyone past the cut-off and left a phone with many contacts able to
@@ -63,6 +73,6 @@ object ForwardTargets {
         if (query.isBlank()) return true
         if (target.name?.contains(query, ignoreCase = true) == true) return true
         val number = digits(target.number)
-        return queryDigits.isNotEmpty() && (number.contains(queryDigits) || queryDigits.contains(number))
+        return queryDigits.isNotEmpty() && number.isNotEmpty() && (number.contains(queryDigits) || queryDigits.contains(number))
     }
 }

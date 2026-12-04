@@ -28,7 +28,12 @@ class QuickReplyReceiver : BroadcastReceiver() {
                 val app = context.applicationContext as MessagesApplication
                 val repo = app.repository
 
-                val convoId = repo.getOrCreateConversationBlocking(address)
+                val targetId = NotificationHelper.conversationId(intent)
+                val convoId = if (targetId != null) {
+                    repo.conversationByIdSuspend(targetId)?.id ?: return@launch
+                } else {
+                    repo.conversationIdForAddress(address) ?: repo.getOrCreateConversationBlocking(address)
+                }
                 val subId = repo.settings.simSubscriptionId
                 val message = repo.sendText(convoId, replyText, subId)
 
@@ -37,10 +42,7 @@ class QuickReplyReceiver : BroadcastReceiver() {
                         NotificationManagerCompat.from(context).cancel(notificationId)
                     } catch (_: SecurityException) {
                     }
-                    SmsSender.send(context, message.id, address, replyText, subId)
-                    if (android.provider.Telephony.Sms.getDefaultSmsPackage(context) == context.packageName) {
-                        repo.writeSentToSystem(address, replyText, subId)
-                    }
+                    SmsSender.sendDirect(context, repo, message, address)
                 }
             } catch (_: Exception) {
             } finally {

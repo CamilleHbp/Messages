@@ -125,4 +125,6 @@
     <string name="sms_radio_recovery">行動通訊已關閉。請確認飛航模式後再試一次。</string>
     <string name="sms_service_recovery">行動網路無法使用。請在有訊號時再試一次。</string>
     <string name="sms_unknown_recovery">未傳送。請確認號碼與行動網路後再試一次。</string>
+    <string name="message_awaiting_delivery">等待送達報告</string>
+    <string name="mms_no_eligible_recipients">沒有可接收這張圖片的未封鎖收件人。</string>
 </resources>

@@ -17,7 +17,8 @@ data class Conversation(
     val display: String = address,
     val deletedReason: String = TrashReason.MANUAL,
     /** Set once a conversation has more than one recipient; blank otherwise. */
-    val groupTitle: String = ""
+    val groupTitle: String = "",
+    val recipientCount: Int = 1
 )
 
 data class Message(
@@ -39,6 +40,8 @@ data class Message(
     val recipientSends: List<RecipientSend> = emptyList(),
     val smsError: Int = 0
 ) {
+    val hasGroupSendResults: Boolean get() = recipientSends.any { !it.direct }
+
     fun forRetry(chosenSim: Int?): Message = if (chosenSim == null) this else copy(subId = chosenSim)
 }
 

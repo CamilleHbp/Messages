@@ -125,4 +125,6 @@
     <string name="sms_radio_recovery">移动通信已关闭。请检查飞行模式后重试。</string>
     <string name="sms_service_recovery">移动网络不可用。请在有信号时重试。</string>
     <string name="sms_unknown_recovery">未发送。请检查号码和移动网络后重试。</string>
+    <string name="message_awaiting_delivery">等待送达报告</string>
+    <string name="mms_no_eligible_recipients">没有可接收此图片的未屏蔽收件人。</string>
 </resources>

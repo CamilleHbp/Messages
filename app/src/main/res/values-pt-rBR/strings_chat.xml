@@ -129,4 +129,6 @@
     <string name="sms_radio_recovery">A rede móvel está desativada. Confira o modo avião antes de tentar novamente.</string>
     <string name="sms_service_recovery">Sem serviço móvel. Tente novamente quando houver sinal.</string>
     <string name="sms_unknown_recovery">Mensagem não enviada. Confira o número e o sinal da rede móvel e tente novamente.</string>
+    <string name="message_awaiting_delivery">Aguardando relatório de entrega</string>
+    <string name="mms_no_eligible_recipients">Nenhum destinatário desbloqueado pode receber esta imagem.</string>
 </resources>

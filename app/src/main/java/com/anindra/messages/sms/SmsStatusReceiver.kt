@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Telephony
 import com.anindra.messages.MessagesApplication
+import com.anindra.messages.data.DeliveryReport
 import com.anindra.messages.data.Repository
 import com.anindra.messages.mms.transport.SystemMmsTransport
 import kotlinx.coroutines.CoroutineScope
@@ -39,28 +40,8 @@ class SmsStatusReceiver : BroadcastReceiver() {
                     action == SystemMmsTransport.ACTION_SEND_SENT -> mms(
                         repo, context, intent, resultCodeSnapshot
                     )
-                    intent.hasExtra("recipient") && action in setOf(ACTION_SMS_SENT, ACTION_SMS_DELIVERED) -> {
-                        val address = intent.getStringExtra("recipient") ?: return@launch
-                        val reason = when (resultCodeSnapshot) {
-                            android.telephony.SmsManager.RESULT_ERROR_NO_SERVICE -> "no_service"
-                            android.telephony.SmsManager.RESULT_ERROR_RADIO_OFF -> "radio_off"
-                            else -> ""
-                        }
-                        val mirror = repo.recordGroupResult(messageId, address, intent.getIntExtra("attempt", 0),
-                            intent.getIntExtra("part", -1), intent.getIntExtra("count", 0),
-                            action == ACTION_SMS_DELIVERED, resultCodeSnapshot == Activity.RESULT_OK &&
-                                (action != ACTION_SMS_DELIVERED || confirmsDelivery(intent)), reason)
-                        if (mirror) repo.messageByIdSuspend(messageId)?.let {
-                            repo.writeSentToSystem(address, it.body, it.subId, messageId)
-                        }
-                    }
-                    action == ACTION_SMS_DELIVERED -> {
-                        if (resultCodeSnapshot == Activity.RESULT_OK) repo.markMessageStatusSuspend(messageId, "delivered")
-                    }
-                    action == ACTION_SMS_SENT -> {
-                        if (resultCodeSnapshot == Activity.RESULT_OK) sent(repo, messageId)
-                        else fail(repo, context, messageId, resultCodeSnapshot)
-                    }
+                    action == ACTION_SMS_SENT || action == ACTION_SMS_DELIVERED ->
+                        sms(repo, context, intent, messageId, resultCodeSnapshot)
                 }
             } finally {
                 wakeLock.safeRelease()
@@ -112,32 +93,46 @@ class SmsStatusReceiver : BroadcastReceiver() {
         else fail(repo, context, messageId)
     }
 
-    private fun confirmsDelivery(intent: Intent): Boolean {
-        val pdu = intent.getByteArrayExtra("pdu") ?: return false
-        val format = intent.getStringExtra("format") ?: return false
-        val report = android.telephony.SmsMessage.createFromPdu(pdu, format) ?: return false
-        return report.isStatusReportMessage && report.status == 0
+    private suspend fun sms(repo: Repository, context: Context, intent: Intent, messageId: Long, code: Int) {
+        val report = if (intent.action == ACTION_SMS_DELIVERED) {
+            if (code != Activity.RESULT_OK) return
+            decodeReport(intent) ?: return
+        } else null
+        val error = code.takeIf { it != Activity.RESULT_OK }
+        val recipient = intent.getStringExtra("recipient")
+        val effects = if (recipient == null) {
+            repo.recordLegacySmsResult(messageId, error, report)
+        } else {
+            val reason = when (error) {
+                android.telephony.SmsManager.RESULT_ERROR_NO_SERVICE -> "no_service"
+                android.telephony.SmsManager.RESULT_ERROR_RADIO_OFF -> "radio_off"
+                else -> ""
+            }
+            repo.recordSmsResult(messageId, recipient, intent.getIntExtra("attempt", 0),
+                intent.getIntExtra("part", -1), intent.getIntExtra("count", 0), error, reason, report)
+        }
+        if (!effects.mirror && !effects.notifyFailed) return
+        val msg = repo.messageByIdSuspend(messageId) ?: return
+        val address = recipient ?: repo.conversationByIdSuspend(msg.conversationId)?.address ?: return
+        if (effects.mirror) repo.writeSentToSystem(address, msg.body, msg.subId, messageId)
+        if (effects.notifyFailed) NotificationHelper.showSendFailed(context, address, msg.conversationId)
     }
 
-    private suspend fun sent(repo: Repository, messageId: Long) {
-        // Fetch the row + parent conversation once, then run the two writes and
-        // (if applicable) the system provider write inside a single coroutine.
-        // Previously each step was its own suspending hop, which could hold
-        // the PendingResult across multiple executor round-trips and exceed
-        // the ~10s goAsync() timeout, leaving rows stuck in "sending".
-        repo.markMessageStatusSuspend(messageId, "sent")
-        val msg = repo.messageByIdSuspend(messageId) ?: return
-        if (msg.mediaType == "text") {
-            val convo = repo.conversationByIdSuspend(msg.conversationId) ?: return
-            repo.writeSentToSystem(convo.address, msg.body, msg.subId)
-        }
+    private fun decodeReport(intent: Intent): DeliveryReport? {
+        val pdu = intent.getByteArrayExtra("pdu") ?: return null
+        val format = intent.getStringExtra("format") ?: return null
+        if (pdu.isEmpty() || (format != "3gpp" && format != "3gpp2")) return null
+        return try {
+            val report = android.telephony.SmsMessage.createFromPdu(pdu, format) ?: return null
+            if (report.isStatusReportMessage) DeliveryReport.fromStatus(format, report.status) else null
+        } catch (_: RuntimeException) { null }
     }
 
     private suspend fun fail(repo: Repository, context: Context, messageId: Long, smsError: Int = 0) {
         repo.markMessageStatusSuspend(messageId, "failed", smsError)
         val msg = repo.messageByIdSuspend(messageId) ?: return
         val convo = repo.conversationByIdSuspend(msg.conversationId) ?: return
-        NotificationHelper.showSendFailed(context, convo.address)
+        NotificationHelper.showSendFailed(context, convo.address, msg.conversationId)
     }
 
     companion object {

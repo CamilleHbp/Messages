@@ -83,6 +83,7 @@ import com.anindra.messages.share.ShareText
 import com.anindra.messages.ui.ChatScreen
 import com.anindra.messages.ui.ConversationsScreen
 import com.anindra.messages.ui.AddPeopleScreen
+import com.anindra.messages.ui.ForwardTarget
 import com.anindra.messages.ui.ContactDetailsScreen
 import com.anindra.messages.ui.NotificationSettingsScreen
 import com.anindra.messages.ui.AutoDeleteSettingsScreen
@@ -582,7 +583,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         scope.launch {
             val convo = repo.conversationByIdSuspend(id) ?: return@launch
             for (row in rows) {
-                if (row.mediaUri.isEmpty()) handOffText(convo, row, row.body, row.subId)
+                if (row.mediaUri.isEmpty()) handOffText(convo, row)
                 else handOffMedia(convo, row, Uri.parse(row.mediaUri), row.subId)
             }
         }
@@ -601,10 +602,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val convo = repo.conversationByIdSuspend(conversationId) ?: return
         if (!isPhoneNumber(convo.address)) return
         val stored = repo.sendText(conversationId, body, subId) ?: return
-        handOffText(convo, stored, body, stored.subId)
+        handOffText(convo, stored)
     }
 
-    private suspend fun handOffText(convo: Conversation, stored: Message, body: String, subId: Int) {
+    private suspend fun handOffText(convo: Conversation, stored: Message) {
         val conversationId = convo.id
         if (settings.soundsEnabled) NotificationHelper.playSentSound(getApplication())
         val recipients = repo.conversationRecipients(conversationId)
@@ -614,17 +615,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             SmsSender.sendGroup(getApplication(), repo, stored, recipients)
             return
         }
-        val results = recipients.map { address ->
-            SmsSender.send(
-                getApplication(), stored.id, address, body,
-                subId, settings.deliveryReportsEnabled
-            )
-        }
-        // accepted by framework; SmsStatusReceiver confirms sent/failed.
-        if (results.isNotEmpty() && results.none { it }) {
-            repo.markMessageStatusSuspend(stored.id, "failed")
-            NotificationHelper.showSendFailed(getApplication(), convo.address)
-        }
+        SmsSender.sendDirect(getApplication(), repo, stored, recipients.single())
     }
 
     fun sendMediaMessage(conversationId: Long, uri: Uri, caption: String = "", subId: Int = settings.simSubscriptionId) {
@@ -637,19 +628,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun handOffMedia(convo: Conversation, stored: Message, uri: Uri, subId: Int) {
-        val conversationId = convo.id
-        // A group MMS addresses every member in one PDU, unlike SMS which
-        // is sent once per person.
-        val recipients = repo.conversationRecipients(conversationId)
-            .filter { isPhoneNumber(it) }
-            .ifEmpty { listOf(convo.address) }
+        val recipients = repo.eligibleMmsRecipients(convo.id)
+        if (recipients.isEmpty()) {
+            repo.markMessageStatusSuspend(stored.id, "failed", MmsSupport.NO_ELIGIBLE_RECIPIENTS)
+            return
+        }
         val handedOff = SmsSender.sendMms(
             getApplication(), stored.id, recipients, uri, subId,
             stored.body
         )
         if (!handedOff) {
             repo.markMessageStatusSuspend(stored.id, "failed")
-            NotificationHelper.showSendFailed(getApplication(), convo.address)
+            NotificationHelper.showSendFailed(getApplication(), convo.address, convo.id)
         }
     }
 
@@ -692,13 +682,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val convo = repo.conversationByIdSuspend(msg.conversationId) ?: return@launch
             if (!isPhoneNumber(convo.address)) return@launch
             val retry = msg.forRetry(selectedSim)
-            if (msg.recipientSends.isNotEmpty()) {
+            if (msg.hasGroupSendResults) {
                 SmsSender.sendGroup(getApplication(), repo, retry, emptyList(), retry = true)
                 return@launch
             }
-            if (!repo.claimFailedSend(messageId, retry.subId)) return@launch
-            if (retry.mediaType == "image") handOffMedia(convo, retry, Uri.parse(retry.mediaUri), retry.subId)
-            else handOffText(convo, retry, retry.body, retry.subId)
+            if (retry.mediaType == "image") {
+                if (repo.claimFailedSend(messageId, retry.subId)) handOffMedia(convo, retry, Uri.parse(retry.mediaUri), retry.subId)
+            } else {
+                val address = retry.recipientSends.singleOrNull()?.address ?: convo.address
+                SmsSender.sendDirect(getApplication(), repo, retry, address, retry = true)
+            }
         }
     }
 
@@ -922,51 +915,31 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun conversationIdForAddress(address: String): Long? = repo.conversationIdForAddress(address)
 
-    /** Stores the forwarded row in the target conversation *and* hands it to
-     *  the framework, so SmsStatusReceiver can flip it to sent/failed. Storing
-     *  alone would leave it on "Sending…" forever. */
-    fun forwardMessage(messageId: Long, targetConversationId: Long) {
+    fun forwardMessages(messageIds: List<Long>, destination: ForwardTarget, onForwarded: () -> Unit) {
         scope.launch {
-            val msg = repo.messageByIdSuspend(messageId) ?: return@launch
-            val target = repo.conversationByIdSuspend(targetConversationId) ?: return@launch
+            val targetId = destination.conversationId ?: repo.getOrCreateConversation(destination.number, destination.name)
+            val target = repo.conversationByIdSuspend(targetId) ?: return@launch
             if (!isPhoneNumber(target.address)) return@launch
             val subId = settings.simSubscriptionId
-            val text = if (settings.hideLinks) hideUrls(msg.body) else msg.body
-when (val plan = ForwardPlan.of(msg, text)) {
-                is ForwardPlan.Sms -> {
-                    // An attachment with no caption has no text to forward, but
-                    // it now travels as MMS below. Anything else blank would put
-                    // an empty SMS on the wire, so drop it.
-                    if (plan.body.isBlank()) return@launch
-                    val stored = repo.sendText(targetConversationId, plan.body, subId) ?: return@launch
-                    handOff(stored.id, target.address) {
-                        SmsSender.send(
-                            getApplication(), stored.id, target.address, plan.body,
-                            stored.subId, settings.deliveryReportsEnabled
-                        )
+            var forwarded = false
+            for (id in messageIds) {
+                val msg = repo.messageByIdSuspend(id) ?: continue
+                val body = if (settings.hideLinks) hideUrls(msg.body) else msg.body
+                when (val plan = ForwardPlan.of(msg, body)) {
+                    is ForwardPlan.Sms -> {
+                        if (plan.body.isBlank()) continue
+                        val stored = repo.sendText(target.id, plan.body, subId) ?: continue
+                        handOffText(target, stored)
+                    }
+                    is ForwardPlan.Mms -> {
+                        val stored = repo.sendMedia(target.id, "image", plan.mediaUri, plan.caption, subId) ?: continue
+                        handOffMedia(target, stored, Uri.parse(plan.mediaUri), stored.subId)
                     }
                 }
-                is ForwardPlan.Mms -> {
-                    val uri = Uri.parse(plan.mediaUri)
-                    val stored = repo.sendMedia(
-                        targetConversationId, "image", plan.mediaUri, plan.caption, subId
-                    ) ?: return@launch
-                    handOff(stored.id, target.address) {
-                        SmsSender.sendMms(
-                            getApplication(), stored.id, listOf(target.address), uri, stored.subId, plan.caption
-                        )
-                    }
-                }
+                forwarded = true
             }
+            if (forwarded) onForwarded()
         }
-    }
-
-    /** Marks the row failed and notifies when the framework declines the
-     *  handoff; on success SmsStatusReceiver confirms sent/failed. */
-    private suspend fun handOff(rowId: Long, address: String, send: () -> Boolean) {
-        if (send()) return
-        repo.markMessageStatusSuspend(rowId, "failed")
-        NotificationHelper.showSendFailed(getApplication(), address)
     }
 
     init {
@@ -1095,6 +1068,7 @@ class MainActivity : FragmentActivity() {
         }
 
     private var navRoute by androidx.compose.runtime.mutableStateOf("list")
+    private var pendingNotificationConversationId by androidx.compose.runtime.mutableStateOf<Long?>(null)
     private var pendingOpenAddress by androidx.compose.runtime.mutableStateOf<String?>(null)
     private var pendingShareBody by androidx.compose.runtime.mutableStateOf("")
     private var pendingShareMedia by androidx.compose.runtime.mutableStateOf<List<Uri>>(emptyList())
@@ -1104,6 +1078,7 @@ class MainActivity : FragmentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString("composer_route", navRoute.takeIf { it in setOf("chat", "new", "opening") } ?: "list")
+        pendingNotificationConversationId?.let { outState.putLong("composer_notification_id", it) }
         outState.putString("composer_address", pendingOpenAddress)
         outState.putString("composer_share_body", pendingShareBody)
         outState.putStringArrayList("composer_share_media", ArrayList(pendingShareMedia.map(Uri::toString)))
@@ -1151,13 +1126,15 @@ class MainActivity : FragmentActivity() {
         if (intent.getBooleanExtra("open_settings", false)) navRoute = "settings"
         intent.getStringExtra("open_conversation_address")?.let {
             pendingOpenAddress = it
+            pendingNotificationConversationId = NotificationHelper.conversationId(intent)
             com.anindra.messages.sms.NotificationHelper.clearConversationNotification(
-                this@MainActivity, null, it
+                this@MainActivity, pendingNotificationConversationId, it
             )
         }
         if (savedInstanceState?.containsKey("composer_route") == true) {
             navRoute = savedInstanceState.getString("composer_route") ?: "list"
             pendingOpenAddress = savedInstanceState.getString("composer_address")
+            pendingNotificationConversationId = savedInstanceState.getLong("composer_notification_id").takeIf { it > 0 }
             pendingShareBody = savedInstanceState.getString("composer_share_body").orEmpty()
             pendingShareMedia = savedInstanceState.getStringArrayList("composer_share_media").orEmpty().map(Uri::parse)
         } else {
@@ -1315,16 +1292,20 @@ class MainActivity : FragmentActivity() {
                     defaultSmsChecked = true
                 }
 
-                androidx.compose.runtime.LaunchedEffect(pendingOpenAddress) {
+                androidx.compose.runtime.LaunchedEffect(pendingOpenAddress, pendingNotificationConversationId) {
                     val addr = pendingOpenAddress ?: return@LaunchedEffect
                     val repo = (application as com.anindra.messages.MessagesApplication).repository
-                    val id = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val targetId = pendingNotificationConversationId
+                    val id = if (targetId != null) {
+                        repo.conversationByIdSuspend(targetId)?.id ?: 0L
+                    } else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                         repo.conversationIdForAddress(addr) ?: repo.getOrCreateConversationBlocking(addr)
                     }
                     chatId = id
                     chatSearchQuery = null
                     navRoute = if (id > 0) "chat" else "list"
                     pendingOpenAddress = null
+                    pendingNotificationConversationId = null
                 }
 
                 if (showDefaultSmsDialog) {
@@ -1831,8 +1812,9 @@ onOpenAccessibility = { navRoute = "accessibility" },
         if (intent.getBooleanExtra("open_settings", false)) navRoute = "settings"
         intent.getStringExtra("open_conversation_address")?.let {
             pendingOpenAddress = it
+            pendingNotificationConversationId = NotificationHelper.conversationId(intent)
             com.anindra.messages.sms.NotificationHelper.clearConversationNotification(
-                this@MainActivity, null, it
+                this@MainActivity, pendingNotificationConversationId, it
             )
         }
         applyShareIntent(intent)
@@ -1845,7 +1827,10 @@ onOpenAccessibility = { navRoute = "accessibility" },
      * first, so it opens the picker and carries the content to the chat.
      */
     private fun applyShareIntent(intent: Intent) {
-        recipientFromIntent(intent)?.let { pendingOpenAddress = it }
+        recipientFromIntent(intent)?.let {
+            pendingOpenAddress = it
+            pendingNotificationConversationId = null
+        }
         shareBodyFromIntent(intent)?.let { pendingShareBody = it }
         sharedMediaFromIntent(intent)?.let { pendingShareMedia = it }
         val hasContent = pendingShareBody.isNotBlank() || pendingShareMedia.isNotEmpty()

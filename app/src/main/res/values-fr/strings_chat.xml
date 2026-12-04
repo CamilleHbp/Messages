@@ -125,4 +125,6 @@
     <string name="sms_radio_recovery">Le réseau mobile est désactivé. Vérifiez le mode avion avant de réessayer.</string>
     <string name="sms_service_recovery">Réseau mobile indisponible. Réessayez quand vous aurez du réseau.</string>
     <string name="sms_unknown_recovery">Message non envoyé. Vérifiez le numéro et votre connexion au réseau mobile, puis réessayez.</string>
+    <string name="message_awaiting_delivery">En attente de l’accusé de réception</string>
+    <string name="mms_no_eligible_recipients">Aucun destinataire non bloqué ne peut recevoir cette photo.</string>
 </resources>

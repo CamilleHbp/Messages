@@ -281,15 +281,9 @@ internal fun GroupSendActions(rows: List<RecipientSend>, onRetry: () -> Unit, on
         blocked = details.first
         names = details.second
     }
-    val labels = mapOf(
-        "sent" to stringResource(R.string.message_status_sent),
-        "delivered" to stringResource(R.string.message_status_delivered),
-        "failed" to stringResource(R.string.transfer_log_status_failed),
-        "sending" to stringResource(R.string.status_sending)
-    )
-    val counts = labels.mapNotNull { (state, label) ->
-        val count = rows.count { it.status == state && it.address !in blocked }
-        if (count > 0) "$count $label" else null
+    val states = rows.associateWith { MessageDetails.status(it.status, it) }
+    val counts = states.filterKeys { it.address !in blocked }.values.groupingBy { it }.eachCount().map { (state, count) ->
+        "$count ${stringResource(MessageDetails.label(state))}"
     }
     val blockedLabel = if (blocked.isEmpty()) null else "${blocked.size} ${stringResource(R.string.access_blocked)}"
     val summary = (counts + listOfNotNull(blockedLabel)).joinToString(" · ")
@@ -304,7 +298,7 @@ internal fun GroupSendActions(rows: List<RecipientSend>, onRetry: () -> Unit, on
                 row.address in blocked -> stringResource(R.string.access_blocked)
                 row.failed && row.failureReason == "no_service" -> stringResource(R.string.group_no_service)
                 row.failed && row.failureReason == "radio_off" -> stringResource(R.string.group_radio_off)
-                else -> labels[row.status]
+                else -> stringResource(MessageDetails.label(states.getValue(row)))
             }
             val number = BidiText.ltr(formatPhoneNumber(row.address))
             Text(listOfNotNull(names[row.address]?.takeUnless { it == row.address }, number, status).joinToString(" · "),
@@ -501,7 +495,7 @@ internal fun ChatBubble(
                                             A11y.describe(bodyText.text, searchResultLabel)
                                     }
                             )
-                            if (msg.recipientSends.isNotEmpty() && msg.isMe && !isLockedAndHidden) {
+                            if (msg.hasGroupSendResults && msg.isMe && !isLockedAndHidden) {
                                 GroupSendActions(msg.recipientSends, onRetry, onChooseSim)
                             }
                         }
@@ -545,16 +539,13 @@ internal fun ChatBubble(
                 )
             }
 
-            if (msg.recipientSends.isEmpty() && msg.status == "failed" && msg.isMe) {
+            if (!msg.hasGroupSendResults && msg.status == "failed" && msg.isMe) {
                 FailedSendActions(onRetry, onChooseSim, smsFailureLabel(msg))
             } else if (showTime) {
                 // Google shows the type only on your own messages.
                 val statusText = if (msg.isMe) {
-                    when {
-                        deliveryReports && msg.status == "delivered" -> stringResource(R.string.status_delivered)
-                        msg.status == "sending" -> "Sending…"
-                        else -> com.anindra.messages.data.MmsSupport.outgoingKind(msg.mediaType, msg.transport)
-                    }
+                    MessageDetails.bubbleStatusLabel(msg, deliveryReports)?.let { stringResource(it) }
+                        ?: com.anindra.messages.data.MmsSupport.outgoingKind(msg.mediaType, msg.transport)
                 } else ""
                 val simLabel = if (showSimIndicator && msg.subId > 0) {
                     try {
@@ -767,7 +758,8 @@ fun ChatScreen(
     val oldestLoadedId = messages.minOfOrNull { it.id }
     val searchWantsOlder = activeSearch != null && focusedSearchId != null &&
         oldestLoadedId != null && focusedSearchId < oldestLoadedId
-    val deliveryReports = remember { vm.deliveryReportsEnabled() }
+    val deliverySettingsRevision by vm.settings.revision.collectAsState()
+    val deliveryReports = remember(deliverySettingsRevision) { vm.deliveryReportsEnabled() }
     val savedComposition = vm.compositions[conversationId]?.takeIf { it.state == ComposerState.DRAFT }
     var draft by remember(conversationId) { mutableStateOf(savedComposition?.draft.orEmpty()) }
     var draftLoaded by remember(conversationId) { mutableStateOf(false) }
@@ -852,7 +844,6 @@ fun ChatScreen(
     DisposableEffect(Unit) {
         onDispose {
             biometricExecutor.shutdown()
-            com.anindra.messages.sms.ForegroundTracker.setOpenConversation(null)
         }
     }
 
@@ -1238,9 +1229,6 @@ fun ChatScreen(
             saveComposerDraft()
             onInitialDraftConsumed()
         }
-    }
-    LaunchedEffect(convo?.address) {
-        com.anindra.messages.sms.ForegroundTracker.setOpenConversation(convo?.address)
     }
     LaunchedEffect(convo) {
         if (convo != null && !draftLoaded) {
@@ -1892,14 +1880,12 @@ fun ChatScreen(
         ForwardPicker(
             contacts = vmContacts,
             conversations = vmConversations,
-            onPick = { address, name ->
+            onPick = { target ->
                 showForwardPicker = false
-                val targets = forwardingMessageIds
-                vm.openOrCreate(address, name) { targetId ->
-                    targets.forEach { vm.forwardMessage(it, targetId) }
-                    forwardingMessageIds = emptyList()
+                vm.forwardMessages(forwardingMessageIds, target) {
                     Toast.makeText(context, context.getString(R.string.chat_forwarded), Toast.LENGTH_SHORT).show()
                 }
+                forwardingMessageIds = emptyList()
             },
             onDismiss = {
                 showForwardPicker = false
@@ -2533,13 +2519,7 @@ internal fun MessageDetailsDialog(
     val toSelf = MessageDetails.direction(message.isMe) == MessageDetails.Direction.TO
     val context = LocalContext.current
     val is24Hour = is24HourFormat(context)
-    val statusLabel = when (MessageDetails.status(message.status)) {
-        MessageDetails.Status.SENDING -> stringResource(R.string.message_status_sending)
-        MessageDetails.Status.DELIVERED -> stringResource(R.string.message_status_delivered)
-        MessageDetails.Status.RECEIVED -> stringResource(R.string.message_status_received)
-        MessageDetails.Status.FAILED -> stringResource(R.string.message_status_failed)
-        MessageDetails.Status.SENT -> stringResource(R.string.message_status_sent)
-    }
+    val statusLabel = stringResource(MessageDetails.label(MessageDetails.status(message)))
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.message_details_title)) },
@@ -2737,7 +2717,7 @@ fun MessageRow(
                             ),
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                         )
-                        if (msg.recipientSends.isNotEmpty() && msg.isMe && !isLockedAndHidden) {
+                        if (msg.hasGroupSendResults && msg.isMe && !isLockedAndHidden) {
                             GroupSendActions(msg.recipientSends, onRetry, onChooseSim)
                         }
                     }
@@ -2747,15 +2727,13 @@ fun MessageRow(
 
         val simLabelFinal = simLabel
 
-        if (msg.recipientSends.isEmpty() && msg.status == "failed" && msg.isMe) {
+        if (!msg.hasGroupSendResults && msg.status == "failed" && msg.isMe) {
             FailedSendActions(onRetry, onChooseSim, smsFailureLabel(msg))
         } else {
             val statusText = if (msg.isMe) {
-                when {
-                    showStatus && deliveryReports && msg.status == "delivered" -> stringResource(R.string.status_delivered)
-                    showStatus && msg.status == "sending" -> "Sending…"
-                    else -> com.anindra.messages.data.MmsSupport.outgoingKind(msg.mediaType, msg.transport)
-                }
+                val label = if (showStatus) MessageDetails.bubbleStatusLabel(msg, deliveryReports) else null
+                label?.let { stringResource(it) }
+                    ?: com.anindra.messages.data.MmsSupport.outgoingKind(msg.mediaType, msg.transport)
             } else ""
             val prefix = if (statusText.isNotEmpty()) " • $statusText" else ""
             Text(
@@ -3109,7 +3087,7 @@ internal fun SimPickerDialog(
 internal fun ForwardPicker(
     contacts: List<Contact>,
     conversations: List<Conversation>,
-    onPick: (String, String) -> Unit,
+    onPick: (ForwardTarget) -> Unit,
     onDismiss: () -> Unit
 ) {
     var query by remember { mutableStateOf("") }
@@ -3136,12 +3114,12 @@ internal fun ForwardPicker(
                 )
                 Spacer(Modifier.height(8.dp))
                 LazyColumn(Modifier.heightIn(max = 300.dp)) {
-                    items(targets, key = { it.number }) { target ->
+                    items(targets, key = { it.conversationId ?: it.number }) { target ->
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onPick(target.number, target.name.orEmpty()) }
+                                .clickable { onPick(target) }
                                 .padding(vertical = 8.dp)
                         ) {
                             PersonAvatar(target.number, size = 36.dp)
@@ -3151,9 +3129,10 @@ internal fun ForwardPicker(
                                     target.name ?: target.number,
                                     fontWeight = FontWeight.Medium
                                 )
-                                if (target.name != null) {
+                                if (target.recipientCount > 1 || target.name != null) {
                                     Text(
-                                        target.number,
+                                        if (target.recipientCount > 1) stringResource(R.string.contact_people_count, target.recipientCount)
+                                        else target.number,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )

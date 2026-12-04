@@ -79,27 +79,21 @@ class ScheduledMessageSender : BroadcastReceiver() {
                 val (scheduled, stored) = repo.claimScheduledMessage(id, dueAt) ?: return@withContext ScheduledSendResult.NoLongerScheduled
                 val accepted = runCatching {
                     cancel(context, id)
-                    if (repo.isAddressBlocked(scheduled.address)) return@runCatching false
+                    if (repo.isAddressBlocked(scheduled.address)) return@runCatching null
                     val recipients = repo.conversationRecipients(scheduled.conversationId)
                         .ifEmpty { listOf(scheduled.address) }
                         .filter { com.anindra.messages.ui.isPhoneNumber(it) && !repo.isAddressBlocked(it) }
-                    if (recipients.size > 1) {
-                        SmsSender.sendGroup(context, repo, stored, recipients)
-                        return@runCatching true
+                    when (recipients.size) {
+                        0 -> null
+                        1 -> SmsSender.sendDirect(context, repo, stored, recipients.single())
+                        else -> SmsSender.sendGroup(context, repo, stored, recipients)
                     }
-                    val results = recipients.map { address ->
-                        SmsSender.send(
-                            context, stored.id, address, stored.body, stored.subId,
-                            repo.settings.deliveryReportsEnabled
-                        )
-                    }
-                    results.any { it }
-                }.getOrDefault(false)
-                if (!accepted) {
+                }.getOrNull()
+                if (accepted == null) {
                     repo.markMessageStatusSuspend(stored.id, "failed")
-                    NotificationHelper.showSendFailed(context, scheduled.address)
+                    NotificationHelper.showSendFailed(context, scheduled.address, stored.conversationId)
                 }
-                if (accepted) ScheduledSendResult.Submitted else ScheduledSendResult.FailedInChat
+                if (accepted == true) ScheduledSendResult.Submitted else ScheduledSendResult.FailedInChat
             }
 
         fun cancel(context: Context, id: Long) {

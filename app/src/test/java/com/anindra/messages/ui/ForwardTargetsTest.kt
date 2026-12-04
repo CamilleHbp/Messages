@@ -98,6 +98,37 @@ class ForwardTargetsTest {
     }
 
     @Test
+    fun twoGroupsAndTheirPrivateChatKeepDistinctDestinations() {
+        val privateChat = convo("+1555771010", "Private chat", 12L)
+        val friends = privateChat.copy(id = 13L, groupTitle = "Weekend friends", recipientCount = 3)
+        val family = privateChat.copy(id = 14L, groupTitle = "Family", recipientCount = 2)
+        val targets = ForwardTargets.build(contacts, listOf(friends, family, privateChat), "")
+        val primary = targets.filter { it.number == privateChat.address }
+        assertEquals(setOf(12L, 13L, 14L), primary.map { it.conversationId }.toSet())
+        assertEquals("Alex", primary.single { it.conversationId == privateChat.id }.name)
+        val result = ForwardTargets.build(contacts, listOf(friends, family, privateChat), "friends").single()
+        assertEquals(friends.id, result.conversationId)
+        assertEquals(3, result.recipientCount)
+        assertEquals("Weekend friends", result.name)
+    }
+
+    @Test
+    fun aTypedNumberKeepsItsPrivateThreadOrCreatesAPrivateDestination() {
+        val conversation = convo("+1555771010", "", 16L)
+        assertEquals(16L, ForwardTargets.build(emptyList(), listOf(conversation), conversation.address).single().conversationId)
+        assertNull(ForwardTargets.build(emptyList(), emptyList(), conversation.address).single().conversationId)
+    }
+
+    @Test
+    fun fullNumberOfGroupMemberAlsoOffersAnUnsavedPrivateDestination() {
+        val group = convo("+1555771010", "Primary", 17L).copy(groupTitle = "Weekend", recipientCount = 2)
+        val rows = ForwardTargets.build(emptyList(), listOf(group), "+1 555 771 010")
+        assertEquals(listOf(null, 17L), rows.map { it.conversationId })
+        assertEquals(listOf(1, 2), rows.map { it.recipientCount })
+        assertEquals(listOf(group.id), ForwardTargets.build(emptyList(), listOf(group), "771").map { it.conversationId })
+    }
+
+    @Test
     fun theListStaysBoundedOnAPhoneWithThousandsOfContacts() {
         // This used to assert a hard cap of 60. Because targets are ordered by
         // name, the cap hid everyone past the cut-off and left a phone with many

@@ -129,4 +129,6 @@
     <string name="sms_radio_recovery">Łączność komórkowa jest wyłączona. Sprawdź tryb samolotowy i spróbuj ponownie.</string>
     <string name="sms_service_recovery">Brak sieci komórkowej. Spróbuj ponownie, gdy odzyskasz zasięg.</string>
     <string name="sms_unknown_recovery">Nie wysłano. Sprawdź numer i zasięg sieci komórkowej, a następnie spróbuj ponownie.</string>
+    <string name="message_awaiting_delivery">Oczekiwanie na raport doręczenia</string>
+    <string name="mms_no_eligible_recipients">Żaden niezablokowany odbiorca nie może otrzymać tego zdjęcia.</string>
 </resources>

@@ -16,14 +16,17 @@ class MarkReadReceiver : BroadcastReceiver() {
         val address = intent.getStringExtra(EXTRA_ADDRESS) ?: return
         val notifId = intent.getIntExtra(EXTRA_NOTIF_ID, address.hashCode())
 
+        val pendingResult = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 val app = context.applicationContext as MessagesApplication
                 val repo = app.repository
-                val convoId = repo.conversationIdForAddress(address)
+                val convoId = NotificationHelper.conversationId(intent) ?: repo.conversationIdForAddress(address)
                 convoId?.let { repo.markReadSuspend(it) }
                 NotificationManagerCompat.from(context).cancel(notifId)
             } catch (_: Exception) {
+            } finally {
+                pendingResult.finish()
             }
         }
     }

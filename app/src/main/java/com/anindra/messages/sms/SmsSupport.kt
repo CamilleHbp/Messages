@@ -16,10 +16,18 @@ import androidx.core.app.RemoteInput
 import androidx.core.graphics.drawable.IconCompat
 import com.anindra.messages.MainActivity
 import com.anindra.messages.R
+import com.anindra.messages.data.Message
+import com.anindra.messages.data.RecipientSend
+import com.anindra.messages.data.Repository
 import com.anindra.messages.data.SettingsStore
 import com.anindra.messages.hideUrls
 
 object NotificationHelper {
+    const val EXTRA_CONVERSATION_ID = "notification_conversation_id"
+
+    fun conversationId(intent: Intent): Long? =
+        intent.getLongExtra(EXTRA_CONVERSATION_ID, 0).takeIf { it > 0 }
+
     // NotificationChannel sound is immutable after creation, so each distinct
     // sound (and the silent case) gets its own channel id. Changing the setting
     // creates a fresh channel with the right tone; the stale variants are deleted.
@@ -227,21 +235,16 @@ object NotificationHelper {
         return true
     }
 
-    fun show(context: Context, from: String, body: String, imageUri: String? = null) {
-        // Skip notification if user is already reading this conversation
-        if (NotificationPolicy.skipForOpenThread(
-                ForegroundTracker.isAppInForeground,
-                ForegroundTracker.isConversationOpen(from)
-            )
-        ) return
+    fun show(context: Context, from: String, body: String, imageUri: String? = null, conversationId: Long? = null) {
+        val app = context.applicationContext as com.anindra.messages.MessagesApplication
+        val convoId = conversationId ?: app.repository.conversationIdForAddress(from)
+        if (convoId != null && app.repository.isConversationVisible(convoId)) return
 
         // create the channel before any early-return: notify() with an unknown
         // channel id is a silent no-op, so the first-ever post must have it ready
         ensureChannel(context)
         if (!canPost(context)) return
 
-        val app = context.applicationContext as com.anindra.messages.MessagesApplication
-        val convoId = app.repository.conversationIdForAddress(from)
         if (convoId != null && !app.repository.getConversationNotificationsEnabledBlocking(convoId)) return
 
         // stable per-conversation id: hashCode collisions between different
@@ -254,12 +257,13 @@ object NotificationHelper {
 
         val tapIntent = Intent(context, MainActivity::class.java)
         tapIntent.putExtra("open_conversation_address", from)
+        if (convoId != null) tapIntent.putExtra(EXTRA_CONVERSATION_ID, convoId)
         tapIntent.setPackage(context.packageName)
         tapIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val tap = PendingIntent.getActivity(
             context, reqCode,
             tapIntent,
-            PendingIntent.FLAG_IMMUTABLE
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
         // The reply action must be backed by a MUTABLE PendingIntent (RemoteInput
@@ -274,10 +278,11 @@ object NotificationHelper {
         replyData.putExtra(QuickReplyReceiver.EXTRA_ADDRESS, from)
         replyData.putExtra(QuickReplyReceiver.EXTRA_FROM, from)
         replyData.putExtra(QuickReplyReceiver.EXTRA_NOTIF_ID, notifId)
+        if (convoId != null) replyData.putExtra(EXTRA_CONVERSATION_ID, convoId)
         val replyIntent = PendingIntent.getBroadcast(
             context, reqCode,
             replyData,
-            PendingIntent.FLAG_MUTABLE
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
         )
 
         val remoteInput = RemoteInput.Builder("quick_reply").setLabel("Reply").build()
@@ -297,10 +302,11 @@ object NotificationHelper {
         markReadData.setPackage(context.packageName)
         markReadData.putExtra(MarkReadReceiver.EXTRA_ADDRESS, from)
         markReadData.putExtra(MarkReadReceiver.EXTRA_NOTIF_ID, notifId)
+        if (convoId != null) markReadData.putExtra(EXTRA_CONVERSATION_ID, convoId)
         val markReadIntent = PendingIntent.getBroadcast(
             context, reqCode + 1000,
             markReadData,
-            PendingIntent.FLAG_IMMUTABLE
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val markReadAction = NotificationCompat.Action.Builder(
             0, "Mark as read", markReadIntent
@@ -311,10 +317,11 @@ object NotificationHelper {
         deleteData.setPackage(context.packageName)
         deleteData.putExtra(DeleteMessageReceiver.EXTRA_ADDRESS, from)
         deleteData.putExtra(DeleteMessageReceiver.EXTRA_NOTIF_ID, notifId)
+        if (convoId != null) deleteData.putExtra(EXTRA_CONVERSATION_ID, convoId)
         val deleteIntent = PendingIntent.getBroadcast(
             context, reqCode + 2000,
             deleteData,
-            PendingIntent.FLAG_IMMUTABLE
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val deleteAction = NotificationCompat.Action.Builder(
             0, context.getString(R.string.notif_action_delete), deleteIntent
@@ -402,23 +409,25 @@ object NotificationHelper {
     }
 
     /** Posted when an outgoing SMS/MMS fails to hand off to the radio. */
-    fun showSendFailed(context: Context, to: String) {
+    fun showSendFailed(context: Context, to: String, conversationId: Long? = null) {
         ensureChannel(context)
         if (!canPost(context)) return
 
         val app = context.applicationContext as com.anindra.messages.MessagesApplication
-        val failId = (app.repository.conversationIdForAddress(to) ?: to.hashCode().toLong()).toInt()
+        val convoId = conversationId ?: app.repository.conversationIdForAddress(to)
+        val failId = (convoId ?: to.hashCode().toLong()).toInt()
 
         // "failed" tag decouples failure notifications from incoming-message ids
         val tapIntent = Intent(context, MainActivity::class.java)
         tapIntent.putExtra("open_conversation_address", to)
+        if (convoId != null) tapIntent.putExtra(EXTRA_CONVERSATION_ID, convoId)
         tapIntent.setPackage(context.packageName)
         tapIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         tapIntent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val tap = PendingIntent.getActivity(
             context, failId and 0x7FFFFFFF,
             tapIntent,
-            PendingIntent.FLAG_IMMUTABLE
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
         val privacyMode = app.repository.settings.privacyModeEnabled
@@ -497,64 +506,67 @@ object SmsSender {
      * Sends via the framework with sent/delivery callbacks; SmsStatusReceiver
      * receives them and flips the stored row to sent/failed/delivered.
      */
-    fun send(
-        context: Context,
-        messageId: Long,
-        address: String,
-        body: String,
-        subscriptionId: Int = -1,
-        wantDeliveryReport: Boolean = false,
-        attempt: Int = 0
-    ): Boolean = try {
-        val sm = manager(context, subscriptionId)
-        val parts = sm.divideMessage(body)
+    private fun submit(context: Context, sm: android.telephony.SmsManager, messageId: Long,
+        target: RecipientSend, parts: ArrayList<String>): Boolean = try {
         fun callback(action: String, part: Int): PendingIntent {
             val intent = Intent(action)
                 .setPackage(context.packageName)
                 .setComponent(android.content.ComponentName(context, SmsStatusReceiver::class.java))
+                .setData(Uri.Builder().scheme("messages-status").authority("sms")
+                    .appendPath(messageId.toString()).appendPath(target.address).appendPath(target.attempt.toString())
+                    .appendPath(part.toString()).build())
                 .putExtra(SmsStatusReceiver.EXTRA_MESSAGE_ID, messageId)
-            if (attempt > 0) {
-                intent.data = android.net.Uri.Builder().scheme("messages-status").authority("group")
-                    .appendPath(messageId.toString()).appendPath(address).appendPath(attempt.toString())
-                    .appendPath(part.toString()).build()
-                intent.putExtra("recipient", address).putExtra("attempt", attempt)
-                    .putExtra("part", part).putExtra("count", parts.size.coerceAtLeast(1))
-            }
-            val mutableReceipt = attempt > 0 && action == SmsStatusReceiver.ACTION_SMS_DELIVERED
+                .putExtra("recipient", target.address).putExtra("attempt", target.attempt)
+                .putExtra("part", part).putExtra("count", parts.size)
             val flags = when {
-                !mutableReceipt -> PendingIntent.FLAG_IMMUTABLE
+                action == SmsStatusReceiver.ACTION_SMS_SENT -> PendingIntent.FLAG_IMMUTABLE
                 android.os.Build.VERSION.SDK_INT >= 31 -> PendingIntent.FLAG_MUTABLE
                 else -> 0
             }
-            return PendingIntent.getBroadcast(context, (messageId % Int.MAX_VALUE).toInt(), intent, flags)
+            return PendingIntent.getBroadcast(context, 0, intent, flags)
         }
-        val indices = if (attempt > 0 && parts.isNotEmpty()) parts.indices else 0..0
-        val sent = ArrayList(indices.map { callback(SmsStatusReceiver.ACTION_SMS_SENT, it) })
-        val delivered = if (wantDeliveryReport) ArrayList(indices.map { callback(SmsStatusReceiver.ACTION_SMS_DELIVERED, it) }) else null
-        val dest = normalizeAddress(address)
-        if (parts.size <= 1) {
-            sm.sendTextMessage(dest, null, body, sent.first(), delivered?.first())
-        } else {
-            sm.sendMultipartTextMessage(
-                dest, null, parts,
-                sent, delivered
-            )
-        }
+        val sent = ArrayList(parts.indices.map { callback(SmsStatusReceiver.ACTION_SMS_SENT, it) })
+        val delivered = if (target.reportsRequested == true)
+            ArrayList(parts.indices.map { callback(SmsStatusReceiver.ACTION_SMS_DELIVERED, it) }) else null
+        val dest = normalizeAddress(target.address)
+        if (parts.size == 1) sm.sendTextMessage(dest, null, parts.first(), sent.first(), delivered?.first())
+        else sm.sendMultipartTextMessage(dest, null, parts, sent, delivered)
         true
     } catch (_: Exception) {
         false
     }
 
-    suspend fun sendGroup(context: Context, repo: com.anindra.messages.data.Repository, msg: com.anindra.messages.data.Message,
-        recipients: List<String>, retry: Boolean = false) {
+    suspend fun sendDirect(context: Context, repo: Repository, msg: Message, address: String,
+        retry: Boolean = false): Boolean =
+        sendTracked(context, repo, msg, listOf(address), direct = true, retry = retry)
+
+    suspend fun sendGroup(context: Context, repo: Repository, msg: Message, recipients: List<String>, retry: Boolean = false): Boolean {
         val eligible = if (retry) msg.recipientSends.filter { it.failed && !repo.isAddressBlocked(it.address) }
             .map { it.address } else recipients
-        for (target in repo.claimGroupRecipients(msg.id, eligible, retry, msg.subId)) {
-            if (repo.isAddressBlocked(target.address) || !send(context, msg.id, target.address, msg.body,
-                    msg.subId, repo.settings.deliveryReportsEnabled, target.attempt)) {
-                repo.recordGroupResult(msg.id, target.address, target.attempt, 0, 1, false, false)
+        return sendTracked(context, repo, msg, eligible, direct = false, retry = retry)
+    }
+
+    private suspend fun sendTracked(context: Context, repo: Repository, msg: Message, recipients: List<String>,
+        direct: Boolean, retry: Boolean): Boolean {
+        val prepared = try {
+            val sm = manager(context, msg.subId)
+            val parts = sm.divideMessage(msg.body)
+            if (parts.isEmpty()) null else sm to parts
+        } catch (_: Exception) { null }
+        val targets = repo.claimSmsRecipients(msg.id, recipients, retry, msg.subId, direct,
+            prepared?.second?.size ?: 1, repo.settings.deliveryReportsEnabled)
+        var accepted = false
+        for (target in targets) {
+            if (prepared != null && !repo.isAddressBlocked(target.address) &&
+                submit(context, prepared.first, msg.id, target, prepared.second)) {
+                accepted = true
+            } else {
+                val effects = repo.recordSmsResult(msg.id, target.address, target.attempt, 0, target.parts,
+                    sentError = android.telephony.SmsManager.RESULT_ERROR_GENERIC_FAILURE)
+                if (effects.notifyFailed) NotificationHelper.showSendFailed(context, target.address, msg.conversationId)
             }
         }
+        return accepted
     }
 
     /**
