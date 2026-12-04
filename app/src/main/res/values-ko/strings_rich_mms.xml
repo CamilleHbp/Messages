@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mms_contact_card">연락처 카드</string>
+    <string name="card_add">연락처에 추가</string>
+    <string name="card_remove">연락처 카드 제거</string>
+    <string name="card_unavailable">연락처 카드를 열 수 없습니다</string>
+    <string name="video_play">동영상 재생</string>
+    <string name="video_pause">동영상 일시 정지</string>
+    <string name="video_resume">동영상 계속 재생</string>
+    <string name="video_save">동영상 저장</string>
+    <string name="video_saved">Downloads/Messages에 동영상을 저장했습니다</string>
+    <string name="video_save_failed">동영상을 저장할 수 없습니다</string>
+    <string name="video_failed">동영상을 재생할 수 없습니다</string>
+    <string name="video_message">동영상</string>
+</resources>

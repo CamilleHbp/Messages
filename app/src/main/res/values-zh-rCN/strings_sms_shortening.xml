@@ -1,0 +1,4 @@
+<resources>
+    <string name="sms_shorter_offer">缩短为 %1$d 条短信</string>
+    <string name="sms_use_wording">使用此文本</string>
+</resources>

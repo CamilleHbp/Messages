@@ -41,8 +41,10 @@ data class Message(
     val address: String = "",
     val recipientSends: List<RecipientSend> = emptyList(),
     val smsError: Int = 0,
+    val mmsHttpStatus: Int = 0,
     val imagePartIds: List<Long> = emptyList(),
     val storedPhotoUris: List<String> = emptyList(),
+    val richParts: List<RichPart> = emptyList(),
     val audioPartIds: List<Long> = emptyList()
 ) {
     val photoUris: List<String> get() = when {
@@ -52,6 +54,8 @@ data class Message(
         mediaUri.isNotBlank() -> listOf(mediaUri)
         else -> emptyList()
     }
+
+    val outgoingMediaUris: List<String> get() = photoUris + richParts.filter { it.kind == RichPart.CARD }.map { it.uri }
 
     val hasGroupSendResults: Boolean get() = recipientSends.any { !it.direct }
 
@@ -92,5 +96,6 @@ data class ScheduledMessage(
     val body: String,
     val timestamp: Long,
     val conversationId: Long,
-    val subId: Int = -1
+    val subId: Int = -1,
+    val photoCount: Int = 0
 )

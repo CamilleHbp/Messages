@@ -271,6 +271,7 @@ object SendReqBuilder {
      * generic placeholder.
      */
     private fun mediaPartName(contentType: String): String = when {
+        contentType in setOf("text/x-vcard", "text/vcard") -> "contact.vcf"
         contentType == "image/jpeg" -> "image.jpg"
         contentType == "image/png" -> "image.png"
         ContentTypes.isImage(contentType) -> "image"

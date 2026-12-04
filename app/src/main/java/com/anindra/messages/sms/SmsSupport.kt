@@ -1,5 +1,7 @@
 package com.anindra.messages.sms
 
+import com.anindra.messages.mms.SendOutcome
+import com.anindra.messages.mms.SendRejection
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -556,16 +558,26 @@ object SmsSender {
         retry: Boolean = false): Boolean =
         sendTracked(context, repo, msg, listOf(address), direct = true, retry = retry)
 
-    suspend fun sendGroupMms(context: Context, repo: Repository, msg: Message): Boolean {
+    suspend fun sendGroupMms(context: Context, repo: Repository, msg: Message): Boolean =
+        sendStoredMms(context, repo, msg, emptyList())
+
+    suspend fun sendStoredMms(context: Context, repo: Repository, msg: Message, media: List<Uri>,
+        failureAddress: String? = null): Boolean {
         val recipients = repo.eligibleMmsRecipients(msg.conversationId)
-        val accepted = recipients.isNotEmpty() &&
-            sendMms(context, msg.id, recipients, emptyList<Uri>(), msg.subId, msg.body)
-        if (!accepted) {
-            repo.markMessageStatusSuspend(msg.id, "failed")
-            val address = repo.conversationByIdSuspend(msg.conversationId)?.address
-            if (address != null) NotificationHelper.showSendFailed(context, address, msg.conversationId)
+        val outcome = if (recipients.isEmpty()) {
+            SendOutcome.Rejected(SendRejection.NO_RECIPIENTS)
+        } else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            MmsSender.send(context, msg.id, recipients, media, msg.body, msg.subId)
         }
-        return accepted
+        val error = when (outcome) {
+            is SendOutcome.Queued, is SendOutcome.Sent -> return true
+            is SendOutcome.Failed -> outcome.resultCode
+            is SendOutcome.Rejected -> MmsSendFailure.localCode(outcome.reason, if (msg.richParts.isEmpty()) media.size else 0)
+        }
+        repo.markMessageStatusSuspend(msg.id, "failed", error, (outcome as? SendOutcome.Failed)?.httpStatus ?: 0)
+        val address = failureAddress ?: repo.conversationByIdSuspend(msg.conversationId)?.address
+        if (address != null) NotificationHelper.showSendFailed(context, address, msg.conversationId)
+        return false
     }
 
     suspend fun sendGroup(context: Context, repo: Repository, msg: Message, recipients: List<String>, retry: Boolean = false): Boolean {
@@ -629,26 +641,4 @@ object SmsSender {
         if (digits.isEmpty() || address.any { it.isLetter() }) return address.trim()
         return if (address.trimStart().startsWith("+")) "+$digits" else digits
     }
-
-    /**
-     * Sends MMS through the `:mms` stack (see [MmsSender]).
-     *
-     * The stack fits the attachment to the carrier, builds the PDU, writes the
-     * outbox row and hands it over; SmsStatusReceiver settles the app row when
-     * the platform reports the result.
-     */
-    suspend fun sendMms(
-        context: Context,
-        messageId: Long,
-        addresses: List<String>,
-        media: List<Uri>,
-        subscriptionId: Int = -1,
-        caption: String = ""
-    ): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        when (MmsSender.send(context, messageId, addresses, media, caption, subscriptionId)) {
-            is com.anindra.messages.mms.SendOutcome.Queued, is com.anindra.messages.mms.SendOutcome.Sent -> true
-            else -> false
-        }
-    }
-
 }

@@ -144,4 +144,16 @@
     <string name="audio_saved">تم حفظ الصوت في Downloads/Messages</string>
     <string name="audio_play_failed">تعذّر تشغيل الصوت</string>
     <string name="audio_save_failed">تعذّر حفظ الصوت</string>
+    <string name="mms_failure_apn">تحقق من إعدادات نقطة وصول MMS</string>
+    <string name="mms_failure_connect">تعذر الاتصال بخدمة MMS</string>
+    <string name="mms_failure_http">أعاد المشغّل خطأ HTTP</string>
+    <string name="mms_failure_io">تعذرت قراءة محتوى MMS</string>
+    <string name="mms_failure_config">إعدادات MMS الخاصة بالمشغّل غير متاحة</string>
+    <string name="mms_failure_network">لا يوجد اتصال ببيانات الجوّال</string>
+    <string name="mms_failure_sim">اختر شريحة نشطة لرسائل MMS</string>
+    <string name="mms_failure_data">بيانات الجوّال متوقفة</string>
+    <string name="mms_failure_carrier">عطّل المشغّل رسائل MMS</string>
+    <string name="mms_failure_retry">خدمة MMS غير متاحة مؤقتًا</string>
+    <string name="mms_failure_size">يتجاوز المرفق الحد الأقصى لحجم MMS</string>
+    <string name="mms_failure_group">لا يدعم المشغّل رسائل MMS الجماعية</string>
 </resources>

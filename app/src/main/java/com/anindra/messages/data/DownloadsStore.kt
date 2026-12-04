@@ -28,15 +28,18 @@ object DownloadsStore {
         false
     }
 
-    fun saveAudio(context: Context, source: android.net.Uri): Boolean {
+    fun saveAudio(context: Context, source: android.net.Uri): Boolean = savePart(context, source, "audio")
+    fun saveVideo(context: Context, source: android.net.Uri): Boolean = savePart(context, source, "video")
+
+    private fun savePart(context: Context, source: android.net.Uri, kind: String): Boolean {
         val resolver = context.contentResolver
         var pending: android.net.Uri? = null
         return try {
-            val mime = resolver.getType(source)?.substringBefore(';')?.takeIf { it.startsWith("audio/") }
+            val mime = resolver.getType(source)?.substringBefore(';')?.takeIf { it.startsWith("$kind/") }
                 ?: resolver.query(source, arrayOf("ct"), null, null, null)?.use {
                     if (it.moveToFirst()) it.getString(0)?.let(MmsSupport::mime) else null
-                }?.takeIf { it.startsWith("audio/") } ?: return false
-            val extension = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) ?: "audio"
+                }?.takeIf { it.startsWith("$kind/") } ?: return false
+            val extension = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) ?: kind
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, "MMS-${source.lastPathSegment}.$extension")
                 put(MediaStore.Downloads.MIME_TYPE, mime)

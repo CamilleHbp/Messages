@@ -1,0 +1,4 @@
+<resources>
+    <string name="sms_shorter_offer">SMS %1$d개로 줄이기</string>
+    <string name="sms_use_wording">이 문구 사용</string>
+</resources>

@@ -381,7 +381,8 @@ class TelephonyMmsStore(
     private fun writePartData(partUri: Uri, contentType: String, data: ByteArray?): Boolean =
         guarded("writePartData", false) {
             val bytes = data ?: EMPTY_BYTES
-            if (ContentTypes.isText(contentType) || ContentTypes.normalize(contentType) == PduPart.APP_SMIL) {
+            val type = ContentTypes.normalize(contentType)
+            if ((ContentTypes.isText(type) && type !in setOf("text/vcard", "text/x-vcard", "text/directory")) || type == PduPart.APP_SMIL) {
                 val values = ContentValues(1)
                 values.put(Part.TEXT, bytes.toProviderText())
                 resolver.update(partUri, values, null, null) > 0

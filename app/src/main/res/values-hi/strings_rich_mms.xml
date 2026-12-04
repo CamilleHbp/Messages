@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mms_contact_card">संपर्क कार्ड</string>
+    <string name="card_add">संपर्कों में जोड़ें</string>
+    <string name="card_remove">संपर्क कार्ड हटाएँ</string>
+    <string name="card_unavailable">संपर्क कार्ड उपलब्ध नहीं है</string>
+    <string name="video_play">वीडियो चलाएँ</string>
+    <string name="video_pause">वीडियो रोकें</string>
+    <string name="video_resume">वीडियो जारी रखें</string>
+    <string name="video_save">वीडियो सहेजें</string>
+    <string name="video_saved">वीडियो Downloads/Messages में सहेजा गया</string>
+    <string name="video_save_failed">वीडियो सहेजा नहीं जा सका</string>
+    <string name="video_failed">वीडियो नहीं चल सका</string>
+    <string name="video_message">वीडियो</string>
+</resources>

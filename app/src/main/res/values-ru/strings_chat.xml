@@ -144,4 +144,16 @@
     <string name="audio_saved">Аудио сохранено в Downloads/Messages</string>
     <string name="audio_play_failed">Не удалось воспроизвести аудио</string>
     <string name="audio_save_failed">Не удалось сохранить аудио</string>
+    <string name="mms_failure_apn">Проверьте настройки точки доступа MMS</string>
+    <string name="mms_failure_connect">Не удалось подключиться к службе MMS</string>
+    <string name="mms_failure_http">Оператор вернул ошибку HTTP</string>
+    <string name="mms_failure_io">Не удалось прочитать содержимое MMS</string>
+    <string name="mms_failure_config">Настройки MMS оператора недоступны</string>
+    <string name="mms_failure_network">Нет подключения к мобильной сети передачи данных</string>
+    <string name="mms_failure_sim">Выберите активную SIM-карту для MMS</string>
+    <string name="mms_failure_data">Мобильная передача данных отключена</string>
+    <string name="mms_failure_carrier">Оператор отключил MMS</string>
+    <string name="mms_failure_retry">Служба MMS временно недоступна</string>
+    <string name="mms_failure_size">Вложение превышает допустимый размер MMS</string>
+    <string name="mms_failure_group">Оператор не поддерживает групповые MMS</string>
 </resources>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mms_contact_card">連絡先カード</string>
+    <string name="card_add">連絡先に追加</string>
+    <string name="card_remove">連絡先カードを削除</string>
+    <string name="card_unavailable">連絡先カードを開けません</string>
+    <string name="video_play">動画を再生</string>
+    <string name="video_pause">動画を一時停止</string>
+    <string name="video_resume">動画を再開</string>
+    <string name="video_save">動画を保存</string>
+    <string name="video_saved">動画を Downloads/Messages に保存しました</string>
+    <string name="video_save_failed">動画を保存できませんでした</string>
+    <string name="video_failed">動画を再生できませんでした</string>
+    <string name="video_message">動画</string>
+</resources>

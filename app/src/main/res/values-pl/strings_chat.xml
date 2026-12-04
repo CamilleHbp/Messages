@@ -144,4 +144,16 @@
     <string name="audio_saved">Zapisano nagranie w Downloads/Messages</string>
     <string name="audio_play_failed">Nie można odtworzyć nagrania</string>
     <string name="audio_save_failed">Nie można zapisać nagrania</string>
+    <string name="mms_failure_apn">Sprawdź ustawienia APN dla MMS</string>
+    <string name="mms_failure_connect">Brak połączenia z usługą MMS</string>
+    <string name="mms_failure_http">Operator zwrócił błąd HTTP</string>
+    <string name="mms_failure_io">Nie można odczytać treści MMS-a</string>
+    <string name="mms_failure_config">Ustawienia MMS operatora są niedostępne</string>
+    <string name="mms_failure_network">Brak połączenia z siecią komórkową do transmisji danych</string>
+    <string name="mms_failure_sim">Wybierz aktywną kartę SIM do MMS-ów</string>
+    <string name="mms_failure_data">Transmisja danych jest wyłączona</string>
+    <string name="mms_failure_carrier">Operator wyłączył MMS-y</string>
+    <string name="mms_failure_retry">Usługa MMS jest chwilowo niedostępna</string>
+    <string name="mms_failure_size">Załącznik przekracza limit rozmiaru MMS-a</string>
+    <string name="mms_failure_group">Operator nie obsługuje grupowych MMS-ów</string>
 </resources>

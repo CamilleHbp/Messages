@@ -24,6 +24,10 @@ class NotificationActionsProbe : Instrumentation() {
 
     override fun onStart() {
         val marker = args.getString("marker")!!
+        if (marker.startsWith("mmssenderror")) {
+            MmsSendErrorProbe.run(this, marker, requireNotNull(args.getString("mid")).toLong())
+            return
+        }
         if (marker.startsWith("mmsfilter")) {
             MmsFiltersProbe(marker).run(this)
             return

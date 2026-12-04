@@ -144,4 +144,16 @@
     <string name="audio_saved">Audio saved to Downloads/Messages</string>
     <string name="audio_play_failed">Could not play audio</string>
     <string name="audio_save_failed">Could not save audio</string>
+    <string name="mms_failure_apn">Check the MMS APN settings</string>
+    <string name="mms_failure_connect">Could not reach the MMS service</string>
+    <string name="mms_failure_http">The carrier returned an HTTP error</string>
+    <string name="mms_failure_io">Could not read the MMS content</string>
+    <string name="mms_failure_config">Carrier MMS settings are unavailable</string>
+    <string name="mms_failure_network">No mobile data connection</string>
+    <string name="mms_failure_sim">Select an active SIM for MMS</string>
+    <string name="mms_failure_data">Mobile data is turned off</string>
+    <string name="mms_failure_carrier">The carrier has disabled MMS</string>
+    <string name="mms_failure_retry">MMS service is temporarily unavailable</string>
+    <string name="mms_failure_size">Attachment exceeds the MMS size limit</string>
+    <string name="mms_failure_group">This carrier does not support group MMS</string>
 </resources>

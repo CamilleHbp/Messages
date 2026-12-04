@@ -144,4 +144,16 @@
     <string name="audio_saved">ऑडियो Downloads/Messages में सहेजा गया</string>
     <string name="audio_play_failed">ऑडियो चल नहीं सका</string>
     <string name="audio_save_failed">ऑडियो सहेजा नहीं जा सका</string>
+    <string name="mms_failure_apn">MMS की APN सेटिंग जाँचें</string>
+    <string name="mms_failure_connect">MMS सेवा से संपर्क नहीं हो सका</string>
+    <string name="mms_failure_http">ऑपरेटर से HTTP त्रुटि मिली</string>
+    <string name="mms_failure_io">MMS की सामग्री पढ़ी नहीं जा सकी</string>
+    <string name="mms_failure_config">ऑपरेटर की MMS सेटिंग उपलब्ध नहीं है</string>
+    <string name="mms_failure_network">मोबाइल डेटा कनेक्शन नहीं है</string>
+    <string name="mms_failure_sim">MMS के लिए सक्रिय सिम चुनें</string>
+    <string name="mms_failure_data">मोबाइल डेटा बंद है</string>
+    <string name="mms_failure_carrier">ऑपरेटर ने MMS बंद कर दिया है</string>
+    <string name="mms_failure_retry">MMS सेवा कुछ समय के लिए उपलब्ध नहीं है</string>
+    <string name="mms_failure_size">अटैचमेंट MMS की आकार सीमा से बड़ा है</string>
+    <string name="mms_failure_group">ऑपरेटर समूह MMS का समर्थन नहीं करता</string>
 </resources>

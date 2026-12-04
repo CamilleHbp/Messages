@@ -69,7 +69,9 @@ class ScheduledMessageSender : BroadcastReceiver() {
         suspend fun sendNow(context: Context, id: Long): ScheduledSendResult {
             val repo = (context.applicationContext as MessagesApplication).repository
             val message = repo.scheduledMessageById(id) ?: return ScheduledSendResult.NoLongerScheduled
-            if (repo.isAddressBlocked(message.address)) return ScheduledSendResult.Blocked
+            val blocked = if (message.photoCount > 0) repo.eligibleMmsRecipients(message.conversationId).isEmpty()
+                else repo.isAddressBlocked(message.address)
+            if (blocked) return ScheduledSendResult.Blocked
             return send(context, id)
         }
 
@@ -79,6 +81,8 @@ class ScheduledMessageSender : BroadcastReceiver() {
                 val (scheduled, stored) = repo.claimScheduledMessage(id, dueAt) ?: return@withContext ScheduledSendResult.NoLongerScheduled
                 val accepted = runCatching {
                     cancel(context, id)
+                    if (stored.photoUris.isNotEmpty())
+                        return@runCatching SmsSender.sendStoredMms(context, repo, stored, stored.photoUris.map(android.net.Uri::parse))
                     if (repo.isAddressBlocked(scheduled.address)) return@runCatching null
                     if (stored.transport == com.anindra.messages.data.MmsSupport.TRANSPORT_MMS)
                         return@runCatching SmsSender.sendGroupMms(context, repo, stored)
