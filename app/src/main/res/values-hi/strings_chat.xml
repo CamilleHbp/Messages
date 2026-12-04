@@ -112,7 +112,6 @@
     <string name="group_no_service">मोबाइल सेवा उपलब्ध नहीं है</string>
     <string name="group_radio_off">मोबाइल रेडियो बंद है</string>
     <string name="chat_scheduled_more">+%d और</string>
-    <string name="chat_send_now">अभी भेजें</string>
     <string name="chat_cancel_scheduled">निर्धारित संदेश रद्द करें</string>
     <string name="chat_confirm_cancel_schedule">इस शेड्यूल किए गए मैसेज को रद्द करें?</string>
     <string name="chat_keep_scheduled">शेड्यूल बनाए रखें</string>
@@ -122,4 +121,6 @@
     <string name="sms_radio_recovery">मोबाइल रेडियो बंद है। फिर कोशिश करने से पहले हवाई जहाज़ मोड जाँचें।</string>
     <string name="sms_service_recovery">मोबाइल सेवा उपलब्ध नहीं है। सिग्नल मिलने पर फिर कोशिश करें।</string>
     <string name="sms_unknown_recovery">मैसेज नहीं भेजा गया। नंबर और मोबाइल नेटवर्क जाँचकर फिर कोशिश करें।</string>
+    <string name="message_awaiting_delivery">डिलीवरी रिपोर्ट की प्रतीक्षा है</string>
+    <string name="mms_no_eligible_recipients">इस तस्वीर को पाने के लिए कोई अनब्लॉक किया गया प्राप्तकर्ता नहीं है।</string>
 </resources>

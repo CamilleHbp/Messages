@@ -504,6 +504,12 @@ class Repository(private val context: Context) {
 
     @Volatile var viewedConversationId: Long = 0L
 
+    fun isConversationVisible(id: Long): Boolean =
+        com.anindra.messages.sms.NotificationPolicy.skipForOpenThread(
+            com.anindra.messages.sms.ForegroundTracker.isAppInForeground, id == viewedConversationId
+        )
+
+
     /** Same as [runOnIo] but coroutine-friendly: suspends on the same single
      *  executor. Preferred over [runOnIo] from `viewModelScope`/composables. */
     private suspend inline fun <T> runOnIoAsync(crossinline block: () -> T): T =
@@ -554,7 +560,7 @@ class Repository(private val context: Context) {
         db.readableDatabase.rawQuery(
             """SELECT c.id,c.address,c.name,c.snippet,c.timestamp,c.unread_count,c.last_is_me,
                c.archived,c.blocked,c.pinned,c.draft,c.draft_date,c.deleted_at,
-               COALESCE(p.display_destination, c.address), c.group_title
+               COALESCE(p.display_destination, c.address), c.group_title, $RECIPIENT_COUNT
                FROM conversations c
                LEFT JOIN participants p ON p.normalized_destination = c.address
                WHERE c.deleted_at=0 ORDER BY c.pinned DESC, c.timestamp DESC""",
@@ -577,7 +583,8 @@ class Repository(private val context: Context) {
                         draftDate = c.getLong(11),
                         deletedAt = c.getLong(12),
                         display = c.getString(13),
-                        groupTitle = c.getString(14).orEmpty()
+                        groupTitle = c.getString(14).orEmpty(),
+                        recipientCount = c.getInt(15)
                     )
                 )
             }
@@ -590,7 +597,7 @@ class Repository(private val context: Context) {
         db.readableDatabase.rawQuery(
             """SELECT c.id,c.address,c.name,c.snippet,c.timestamp,c.unread_count,c.last_is_me,
                c.archived,c.pinned,c.draft,c.draft_date,c.deleted_at,
-               COALESCE(p.display_destination, c.address), c.group_title
+               COALESCE(p.display_destination, c.address), c.group_title, $RECIPIENT_COUNT
                FROM conversations c
                LEFT JOIN participants p ON p.normalized_destination = c.address
                WHERE c.id=? AND c.deleted_at=0""",
@@ -611,7 +618,8 @@ class Repository(private val context: Context) {
                     draftDate = c.getLong(10),
                     deletedAt = c.getLong(11),
                     display = c.getString(12),
-                    groupTitle = c.getString(13).orEmpty()
+                    groupTitle = c.getString(13).orEmpty(),
+                    recipientCount = c.getInt(14)
                 )
             }
         }
@@ -957,7 +965,7 @@ class Repository(private val context: Context) {
         db.readableDatabase.rawQuery(
             """SELECT c.id,c.address,c.name,c.snippet,c.timestamp,c.unread_count,c.last_is_me,
                c.archived,c.pinned,c.draft,c.draft_date,
-               COALESCE(p.display_destination, c.address), c.group_title
+               COALESCE(p.display_destination, c.address), c.group_title, $RECIPIENT_COUNT
                FROM conversations c
                LEFT JOIN participants p ON p.normalized_destination = c.address
                WHERE c.id=? AND c.deleted_at=0""",
@@ -976,7 +984,8 @@ class Repository(private val context: Context) {
                 draft = c.getString(9),
                 draftDate = c.getLong(10),
                 display = c.getString(11),
-                groupTitle = c.getString(12).orEmpty()
+                groupTitle = c.getString(12).orEmpty(),
+                recipientCount = c.getInt(13)
             )
         }
         found
@@ -989,6 +998,13 @@ class Repository(private val context: Context) {
      */
     suspend fun conversationRecipients(conversationId: Long): List<String> =
         runOnIoAsync { recipientsBlocking(conversationId) }
+
+    suspend fun eligibleMmsRecipients(conversationId: Long): List<String> = runOnIoAsync {
+        val blocked = db.readableDatabase.rawQuery("SELECT number FROM blocked_numbers", null).use { cursor ->
+            buildList { while (cursor.moveToNext()) add(cursor.getString(0)) }
+        }
+        MmsSupport.eligibleRecipients(recipientsBlocking(conversationId), blocked, PhoneNumberUtils.region())
+    }
 
     /** True once a conversation has more than one recipient. */
     suspend fun isGroup(conversationId: Long): Boolean =
@@ -1324,7 +1340,7 @@ class Repository(private val context: Context) {
         db.writableDatabase.execSQL(
             """UPDATE conversations SET snippet=?,timestamp=?,last_is_me=0,
                unread_count=unread_count+? WHERE id=?""",
-            arrayOf<Any?>(clean, now, if (markUnread && convoId != viewedConversationId) 1 else 0, convoId)
+            arrayOf<Any?>(clean, now, if (markUnread && !isConversationVisible(convoId)) 1 else 0, convoId)
         )
         notifyChanged()
         return convoId
@@ -2009,11 +2025,7 @@ class Repository(private val context: Context) {
     }
 
     fun conversationIdForAddress(address: String): Long? = runOnIo {
-        var id: Long? = null
-        db.readableDatabase.rawQuery(
-            "SELECT id FROM conversations WHERE address=? AND deleted_at=0", arrayOf(address)
-        ).use { c -> if (c.moveToFirst()) id = c.getLong(0) }
-        id ?: matchConversationId(db.readableDatabase, address, activeOnly = true)
+        conversationIdForAddressBlocking(address)
     }
 
     suspend fun getConversationNotificationsEnabled(conversationId: Long): Boolean = runOnIoAsync {
@@ -3311,20 +3323,26 @@ class Repository(private val context: Context) {
         }
     }
 
-    private fun updateRecipientSends(id: Long, sim: Int?, change: (List<RecipientSend>) -> List<RecipientSend>): Boolean {
+    private fun updateRecipientSends(id: Long, sim: Int?, smsError: Int?,
+        change: (List<RecipientSend>, String) -> List<RecipientSend>): Boolean {
         val database = db.writableDatabase
         database.beginTransaction()
         try {
-            val old = database.rawQuery("SELECT recipient_sends FROM messages WHERE id=? AND deleted_at=0",
-                arrayOf(id.toString())).use { if (it.moveToFirst()) RecipientSend.decode(it.getString(0)) else return false }
-            val next = change(old)
+            val (old, previousStatus) = database.rawQuery(
+                "SELECT recipient_sends,status FROM messages WHERE id=? AND is_me=1 AND deleted_at=0 AND transport='sms'",
+                arrayOf(id.toString())).use {
+                if (!it.moveToFirst()) return false
+                RecipientSend.decode(it.getString(0)) to it.getString(1)
+            }
+            val next = change(old, previousStatus)
             if (next == old) return false
             val status = RecipientSend.aggregate(next)
             database.update("messages", ContentValues().apply {
                 put("recipient_sends", RecipientSend.encode(next))
                 put("status", status)
-                if (status == "delivered") put("delivered_at", System.currentTimeMillis())
+                if (previousStatus != "delivered" && status == "delivered") put("delivered_at", System.currentTimeMillis())
                 if (sim != null) put("sub_id", sim)
+                if (smsError != null && next.singleOrNull()?.direct == true) put("sms_error", smsError)
             }, "id=?", arrayOf(id.toString()))
             database.setTransactionSuccessful()
         } finally {
@@ -3334,28 +3352,73 @@ class Repository(private val context: Context) {
         return true
     }
 
-    suspend fun claimGroupRecipients(id: Long, addresses: List<String>, retry: Boolean, sim: Int): List<RecipientSend> = runOnIoAsync {
+    suspend fun claimSmsRecipients(id: Long, addresses: List<String>, retry: Boolean, sim: Int,
+        direct: Boolean, parts: Int, reportsRequested: Boolean): List<RecipientSend> = runOnIoAsync {
         val claimed = mutableListOf<RecipientSend>()
-        val changed = updateRecipientSends(id, sim) { old ->
-            if (retry) old.map {
-                if (it.failed && it.address in addresses) RecipientSend(it.address, it.attempt + 1).also(claimed::add) else it
-            } else if (old.isEmpty()) addresses.distinct().map { RecipientSend(it).also(claimed::add) }
-            else old
+        fun claim(address: String, attempt: Int) = RecipientSend(address, attempt, parts,
+            direct = direct, reportsRequested = reportsRequested).also(claimed::add)
+        val changed = updateRecipientSends(id, sim, 0) { old, previousStatus ->
+            when {
+                old.isEmpty() && previousStatus == (if (retry) "failed" else "sending") ->
+                    addresses.distinct().map { claim(it, 1) }
+                retry -> old.map {
+                    if (it.direct == direct && it.failed && it.address in addresses) claim(it.address, it.attempt + 1) else it
+                }
+                else -> old
+            }
         }
         if (changed) claimed else emptyList()
     }
 
-    suspend fun recordGroupResult(id: Long, address: String, attempt: Int, part: Int, count: Int,
-        receipt: Boolean, ok: Boolean, reason: String = ""): Boolean = runOnIoAsync {
-        var newlySent = false
-        updateRecipientSends(id, null) { rows ->
+    data class SmsResultEffects(val mirror: Boolean = false, val notifyFailed: Boolean = false)
+
+    suspend fun recordSmsResult(id: Long, address: String, attempt: Int, part: Int, count: Int,
+        sentError: Int? = null, reason: String = "", report: DeliveryReport? = null): SmsResultEffects = runOnIoAsync {
+        var effects = SmsResultEffects()
+        updateRecipientSends(id, null, sentError) { rows, _ ->
             rows.map { old ->
-                if (old.address != address) old else old.result(attempt, part, count, receipt, ok, reason).also { next ->
-                    newlySent = old.sent.size < old.parts && next.sent.size == next.parts && !next.failed
+                if (old.address != address) old else {
+                    val next = if (report != null) old.receipt(attempt, part, count, report)
+                        else old.result(attempt, part, count, false, sentError == null, reason)
+                    effects = SmsResultEffects(
+                        mirror = old.sent.size < old.parts && next.sent.size == next.parts && !next.failed,
+                        notifyFailed = old.direct && !old.failed && next.failed
+                    )
+                    next
                 }
             }
         }
-        newlySent
+        effects
+    }
+
+    suspend fun recordLegacySmsResult(id: Long, sentError: Int?, report: DeliveryReport?): SmsResultEffects = runOnIoAsync {
+        if (report != null && report != DeliveryReport.Delivered) return@runOnIoAsync SmsResultEffects()
+        val database = db.writableDatabase
+        database.beginTransaction()
+        val previous: String
+        val status = when {
+            report == DeliveryReport.Delivered -> "delivered"
+            sentError != null -> "failed"
+            else -> "sent"
+        }
+        try {
+            previous = database.rawQuery(
+                """SELECT status FROM messages WHERE id=? AND is_me=1 AND deleted_at=0 AND transport='sms'
+                   AND media_type='text' AND recipient_sends=''""", arrayOf(id.toString())
+            ).use { if (it.moveToFirst()) it.getString(0) else return@runOnIoAsync SmsResultEffects() }
+            if (previous != "sending" && !(previous == "sent" && status == "delivered"))
+                return@runOnIoAsync SmsResultEffects()
+            database.update("messages", ContentValues().apply {
+                put("status", status)
+                put("sms_error", sentError ?: 0)
+                if (status == "delivered") put("delivered_at", System.currentTimeMillis())
+            }, "id=?", arrayOf(id.toString()))
+            database.setTransactionSuccessful()
+        } finally {
+            database.endTransaction()
+        }
+        notifyChanged()
+        SmsResultEffects(mirror = previous == "sending" && status != "failed", notifyFailed = status == "failed")
     }
 
     suspend fun claimFailedSend(id: Long, simId: Int): Boolean = runOnIoAsync {
@@ -4083,7 +4146,7 @@ class Repository(private val context: Context) {
                                 put("media_uri", message.content.imageId?.let { "content://mms/part/$it" } ?: "")
                                 put("address", if (message.isMe) "" else address)
                             })
-                            if (!message.isMe && !message.read && cid != viewedConversationId) database.execSQL(
+                            if (!message.isMe && !message.read && !isConversationVisible(cid)) database.execSQL(
                                 "UPDATE conversations SET unread_count=unread_count+1 WHERE id=?", arrayOf(cid)
                             )
                             refreshed.add(cid)
@@ -4093,7 +4156,8 @@ class Repository(private val context: Context) {
                                     address,
                                     message.content.body,
                                     message.timestamp,
-                                    imageUri = message.content.imageId?.let { "content://mms/part/$it" }
+                                    imageUri = message.content.imageId?.let { "content://mms/part/$it" },
+                                    conversationId = cid
                                 )
                             )
                             MmsTrace.i(
@@ -4533,6 +4597,9 @@ class Repository(private val context: Context) {
     }
 
     companion object {
+        private const val RECIPIENT_COUNT =
+            "MAX(1, (SELECT COUNT(*) FROM conversation_recipients r WHERE r.conversation_id=c.id AND r.address!=''))"
+
         /**
          * A provider wipe emits one notification per deleted row, so the resync
          * is debounced rather than run per notification.

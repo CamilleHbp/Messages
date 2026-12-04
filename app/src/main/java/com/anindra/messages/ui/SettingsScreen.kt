@@ -127,6 +127,7 @@ fun SettingsScreen(
 
     var soundDialog by remember { mutableStateOf(false) }
 
+    val deliveryReports = remember(revision) { vm.settings.deliveryReportsEnabled }
     var privacyMode by remember(revision) { mutableStateOf(vm.settings.privacyModeEnabled) }
     var appLock by remember(revision) { mutableStateOf(vm.settings.appLockEnabled) }
 
@@ -255,6 +256,13 @@ fun SettingsScreen(
                     title = stringResource(R.string.send_delay),
                     subtitle = sendDelayLabel(vm.settings.sendDelay),
                     onClick = { delayDialog = true }
+                )
+                SettingsRow(
+                    position = RowPosition.MIDDLE,
+                    title = stringResource(R.string.settings_delivery_reports_title),
+                    subtitle = stringResource(R.string.settings_delivery_reports_subtitle),
+                    checked = deliveryReports,
+                    onChecked = { vm.settings.deliveryReportsEnabled = it }
                 )
                 SettingsRow(
                     position = RowPosition.MIDDLE,

@@ -101,9 +101,10 @@ class GroupSendProviderIdTest {
         // group text stays N independent SMS, which is what Google Messages
         // does and what makes each member's copy look like a private text.
         val vm = locate("app/src/main/java/com/anindra/messages/MainActivity.kt")
-        assertTrue(
-            "dispatchText must still send once per recipient",
-            vm.contains("recipients.map { address ->"),
-        )
+        val sender = locate("app/src/main/java/com/anindra/messages/sms/SmsSupport.kt")
+        assertTrue(vm.contains("SmsSender.sendGroup(getApplication(), repo, stored, recipients)"))
+        assertTrue(sender.contains("sendTracked(context, repo, msg, eligible, direct = false"))
+        assertTrue(sender.contains("for (target in targets)"))
+        assertTrue(sender.contains("submit(context, prepared.first, msg.id, target, prepared.second)"))
     }
 }

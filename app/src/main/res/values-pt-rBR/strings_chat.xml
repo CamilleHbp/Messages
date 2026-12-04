@@ -112,7 +112,6 @@
     <string name="group_no_service">Sem sinal de celular</string>
     <string name="group_radio_off">Rádio celular desligado</string>
     <string name="chat_scheduled_more">+%d mais</string>
-    <string name="chat_send_now">Enviar agora</string>
     <string name="chat_cancel_scheduled">Cancelar mensagem agendada</string>
     <string name="chat_confirm_cancel_schedule">Cancelar esta mensagem agendada?</string>
     <string name="chat_keep_scheduled">Manter agendamento</string>
@@ -122,4 +121,6 @@
     <string name="sms_radio_recovery">A rede móvel está desativada. Confira o modo avião antes de tentar novamente.</string>
     <string name="sms_service_recovery">Sem serviço móvel. Tente novamente quando houver sinal.</string>
     <string name="sms_unknown_recovery">Mensagem não enviada. Confira o número e o sinal da rede móvel e tente novamente.</string>
+    <string name="message_awaiting_delivery">Aguardando relatório de entrega</string>
+    <string name="mms_no_eligible_recipients">Nenhum destinatário desbloqueado pode receber esta imagem.</string>
 </resources>

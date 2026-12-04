@@ -10,6 +10,7 @@ class ScheduledDeliveryWiringTest {
         .map { File(it, "app/src/main/java/com/anindra/messages") }
         .first { it.isDirectory }
     private val sender = File(source, "sms/ScheduledMessageSender.kt").readText()
+    private val sms = File(source, "sms/SmsSupport.kt").readText()
     private val repository = File(source, "data/Repository.kt").readText()
     private val viewModel = File(source, "MainActivity.kt").readText()
     private val receive = sender.substringAfter("override fun onReceive(").substringBefore("companion object")
@@ -47,14 +48,18 @@ class ScheduledDeliveryWiringTest {
     @Test fun dispatchKeepsTheOriginalConversationAndSim() {
         assertTrue(claim.contains("sendText(row.conversationId, row.body, row.subId)"))
         assertFalse(sender.contains("getOrCreateConversationBlocking"))
-        assertTrue(dispatch.contains("stored.id, address, stored.body, scheduled.subId"))
+        assertTrue(dispatch.contains("SmsSender.sendDirect(context, repo, stored, recipients.single())"))
+        assertTrue(sms.contains("val sm = manager(context, msg.subId)"))
+        assertTrue(sms.contains("sm.divideMessage(msg.body)"))
     }
 
     @Test fun aRejectedRadioHandoffMarksTheOutgoingMessageFailed() {
         assertTrue(dispatch.contains("val accepted = runCatching"))
-        assertTrue(dispatch.contains("if (!accepted)"))
+        assertTrue(dispatch.contains("if (accepted == null)"))
         assertTrue(dispatch.contains("repo.markMessageStatusSuspend(stored.id, \"failed\")"))
-        assertTrue(dispatch.contains("NotificationHelper.showSendFailed(context, scheduled.address)"))
+        assertTrue(dispatch.contains("NotificationHelper.showSendFailed(context, scheduled.address, stored.conversationId)"))
+        assertTrue(sms.contains("repo.recordSmsResult(msg.id, target.address, target.attempt"))
+        assertTrue(sms.contains("if (effects.notifyFailed) NotificationHelper.showSendFailed("))
         assertTrue(dispatch.contains("accepted"))
     }
 
@@ -80,8 +85,9 @@ class ScheduledDeliveryWiringTest {
         assertTrue(dispatch.contains("repo.conversationRecipients(scheduled.conversationId)"))
         assertTrue(dispatch.contains("repo.isAddressBlocked(scheduled.address)"))
         assertTrue(dispatch.contains("isPhoneNumber(it) && !repo.isAddressBlocked(it)"))
-        assertTrue(dispatch.contains("recipients.map { address ->"))
-        assertTrue(dispatch.contains("results.any { it }"))
+        assertTrue(dispatch.contains("else -> SmsSender.sendGroup(context, repo, stored, recipients)"))
+        assertTrue(sms.contains("for (target in targets)"))
+        assertTrue(sms.contains("!repo.isAddressBlocked(target.address)"))
     }
 
     @Test fun cancelingTheCallingScopeCannotLoseAnAlreadyClaimedMessage() {

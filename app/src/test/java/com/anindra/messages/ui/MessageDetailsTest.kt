@@ -1,5 +1,7 @@
 package com.anindra.messages.ui
 
+import com.anindra.messages.R
+import com.anindra.messages.data.RecipientSend
 import com.anindra.messages.data.Message
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -49,5 +51,23 @@ class MessageDetailsTest {
         assertNull(MessageDetails.deliveredAt(msg("sent", deliveredAt = 1_700_000_000_500L)))
         assertNull(MessageDetails.deliveredAt(msg("received", deliveredAt = 1_700_000_000_500L, isMe = false)))
         assertNull(MessageDetails.deliveredAt(msg("failed", deliveredAt = 1_700_000_000_500L)))
+    }
+
+    @Test
+    fun deliveryLabelRequiresEnabledReportsAndTheActualReceipt() {
+        val tracked = RecipientSend("+15550000000", 1, parts = 2, sent = setOf(0, 1),
+            direct = true, reportsRequested = true)
+        val pending = msg().copy(recipientSends = listOf(tracked))
+        assertEquals(R.string.message_awaiting_delivery, MessageDetails.bubbleStatusLabel(pending, true))
+        assertNull(MessageDetails.bubbleStatusLabel(pending, false))
+        val negative = pending.copy(recipientSends = listOf(tracked.copy(deliveryFailed = setOf(1))))
+        assertEquals(MessageDetails.Status.UNDELIVERED, MessageDetails.status(negative))
+        assertEquals(R.string.notif_not_delivered, MessageDetails.bubbleStatusLabel(negative, true))
+        assertEquals(R.string.message_status_delivered, MessageDetails.bubbleStatusLabel(msg("delivered"), true))
+        assertNull(MessageDetails.bubbleStatusLabel(msg("delivered"), false))
+        assertNull(MessageDetails.bubbleStatusLabel(msg(), true))
+        assertNull(MessageDetails.bubbleStatusLabel(pending.copy(recipientSends = listOf(tracked.copy(reportsRequested = false))), true))
+        assertEquals(R.string.message_status_sending, MessageDetails.bubbleStatusLabel(pending.copy(status = "sending"), true))
+        assertEquals(MessageDetails.Status.FAILED, MessageDetails.status(negative.copy(status = "failed")))
     }
 }

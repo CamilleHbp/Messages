@@ -24,12 +24,17 @@ class ViewedConversationTest {
 
     @Test
     fun receiveMessageGuardsUnreadWithViewedConversationId() {
-        assertTrue(repositorySrc.contains("markUnread && convoId != viewedConversationId"))
+        assertTrue(repositorySrc.contains("markUnread && !isConversationVisible(convoId)"))
     }
 
     @Test
     fun importProviderMmsGuardsUnreadWithViewedConversationId() {
-        assertTrue(repositorySrc.contains("!message.isMe && !message.read && cid != viewedConversationId"))
+        assertTrue(repositorySrc.contains("!message.isMe && !message.read && !isConversationVisible(cid)"))
+    }
+
+    @Test
+    fun onlyTheForegroundConversationSuppressesItsNotificationAndUnreadBadge() {
+        assertTrue(repositorySrc.contains("ForegroundTracker.isAppInForeground, id == viewedConversationId"))
     }
 
     @Test

@@ -112,7 +112,6 @@
     <string name="group_no_service">Brak sieci komórkowej</string>
     <string name="group_radio_off">Moduł sieci komórkowej wyłączony</string>
     <string name="chat_scheduled_more">+%d więcej</string>
-    <string name="chat_send_now">Wyślij teraz</string>
     <string name="chat_cancel_scheduled">Anuluj zaplanowaną wiadomość</string>
     <string name="chat_confirm_cancel_schedule">Anulować tę zaplanowaną wiadomość?</string>
     <string name="chat_keep_scheduled">Zachowaj termin</string>
@@ -122,4 +121,6 @@
     <string name="sms_radio_recovery">Łączność komórkowa jest wyłączona. Sprawdź tryb samolotowy i spróbuj ponownie.</string>
     <string name="sms_service_recovery">Brak sieci komórkowej. Spróbuj ponownie, gdy odzyskasz zasięg.</string>
     <string name="sms_unknown_recovery">Nie wysłano. Sprawdź numer i zasięg sieci komórkowej, a następnie spróbuj ponownie.</string>
+    <string name="message_awaiting_delivery">Oczekiwanie na raport doręczenia</string>
+    <string name="mms_no_eligible_recipients">Żaden niezablokowany odbiorca nie może otrzymać tego zdjęcia.</string>
 </resources>

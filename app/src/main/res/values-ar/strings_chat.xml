@@ -112,7 +112,6 @@
     <string name="group_no_service">لا توجد خدمة خلوية</string>
     <string name="group_radio_off">الاتصال الخلوي متوقف</string>
     <string name="chat_scheduled_more">+%d أخرى</string>
-    <string name="chat_send_now">إرسال الآن</string>
     <string name="chat_cancel_scheduled">إلغاء الرسالة المجدولة</string>
     <string name="chat_confirm_cancel_schedule">هل تريد إلغاء هذه الرسالة المجدولة؟</string>
     <string name="chat_keep_scheduled">إبقاء الرسالة مجدولة</string>
@@ -122,4 +121,6 @@
     <string name="sms_radio_recovery">الاتصال بالشبكة الخلوية متوقف. تحقّق من وضع الطيران قبل المحاولة مجددًا.</string>
     <string name="sms_service_recovery">خدمة الهاتف المحمول غير متاحة. حاول مجددًا عند توفر الإشارة.</string>
     <string name="sms_unknown_recovery">لم تُرسل الرسالة. تحقّق من الرقم ومن تغطية الشبكة ثم حاول مجددًا.</string>
+    <string name="message_awaiting_delivery">بانتظار تقرير التسليم</string>
+    <string name="mms_no_eligible_recipients">لا يوجد مستلم غير محظور يمكنه تلقي هذه الصورة.</string>
 </resources>

@@ -112,7 +112,6 @@
     <string name="group_no_service">圏外</string>
     <string name="group_radio_off">携帯通信がオフ</string>
     <string name="chat_scheduled_more">他 %d 件</string>
-    <string name="chat_send_now">今すぐ送信</string>
     <string name="chat_cancel_scheduled">送信予約を取り消す</string>
     <string name="chat_confirm_cancel_schedule">このメッセージの送信予約を取り消しますか？</string>
     <string name="chat_keep_scheduled">予約を維持</string>
@@ -122,4 +121,6 @@
     <string name="sms_radio_recovery">携帯電話の無線通信がオフです。機内モードを確認してから再試行してください。</string>
     <string name="sms_service_recovery">携帯電話の電波が届いていません。電波が届く場所で再試行してください。</string>
     <string name="sms_unknown_recovery">送信できませんでした。電話番号と電波の状態を確認して再試行してください。</string>
+    <string name="message_awaiting_delivery">配信レポートを待機中</string>
+    <string name="mms_no_eligible_recipients">この画像を受信できる、ブロックされていない宛先がありません。</string>
 </resources>

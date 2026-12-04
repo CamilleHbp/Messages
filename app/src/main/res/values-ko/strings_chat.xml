@@ -112,7 +112,6 @@
     <string name="group_no_service">모바일 서비스 없음</string>
     <string name="group_radio_off">모바일 무선 기능 꺼짐</string>
     <string name="chat_scheduled_more">+%d개 더</string>
-    <string name="chat_send_now">지금 보내기</string>
     <string name="chat_cancel_scheduled">예약 메시지 취소</string>
     <string name="chat_confirm_cancel_schedule">이 메시지의 예약 전송을 취소할까요?</string>
     <string name="chat_keep_scheduled">예약 유지</string>
@@ -122,4 +121,6 @@
     <string name="sms_radio_recovery">이동통신 무선 기능이 꺼져 있습니다. 비행기 모드를 확인한 후 다시 시도하세요.</string>
     <string name="sms_service_recovery">이동통신 서비스를 이용할 수 없습니다. 신호가 잡히면 다시 시도하세요.</string>
     <string name="sms_unknown_recovery">전송하지 못했습니다. 번호와 이동통신 상태를 확인한 후 다시 시도하세요.</string>
+    <string name="message_awaiting_delivery">전송 결과 보고서 대기 중</string>
+    <string name="mms_no_eligible_recipients">이 사진을 받을 수 있는 차단되지 않은 수신자가 없습니다.</string>
 </resources>

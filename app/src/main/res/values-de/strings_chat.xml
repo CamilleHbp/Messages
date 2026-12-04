@@ -112,7 +112,6 @@
     <string name="group_no_service">Kein Mobilfunknetz</string>
     <string name="group_radio_off">Mobilfunk ausgeschaltet</string>
     <string name="chat_scheduled_more">+%d weitere</string>
-    <string name="chat_send_now">Jetzt senden</string>
     <string name="chat_cancel_scheduled">Geplante Nachricht abbrechen</string>
     <string name="chat_confirm_cancel_schedule">Diese geplante Nachricht stornieren?</string>
     <string name="chat_keep_scheduled">Geplant lassen</string>
@@ -122,4 +121,6 @@
     <string name="sms_radio_recovery">Der Mobilfunk ist ausgeschaltet. Prüfe vor dem nächsten Versuch den Flugmodus.</string>
     <string name="sms_service_recovery">Kein Mobilfunknetz. Versuche es erneut, sobald du Empfang hast.</string>
     <string name="sms_unknown_recovery">Nicht gesendet. Prüfe die Nummer und den Mobilfunkempfang und versuche es erneut.</string>
+    <string name="message_awaiting_delivery">Zustellbericht ausstehend</string>
+    <string name="mms_no_eligible_recipients">Kein nicht blockierter Empfänger kann dieses Bild empfangen.</string>
 </resources>

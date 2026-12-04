@@ -108,7 +108,6 @@
     <string name="group_no_service">Aucun réseau mobile</string>
     <string name="group_radio_off">Radio mobile désactivée</string>
     <string name="chat_scheduled_more">+%d autres</string>
-    <string name="chat_send_now">Envoyer maintenant</string>
     <string name="chat_cancel_scheduled">Annuler le message programmé</string>
     <string name="chat_confirm_cancel_schedule">Annuler cet envoi programmé ?</string>
     <string name="chat_keep_scheduled">Garder l’envoi programmé</string>
@@ -118,4 +117,6 @@
     <string name="sms_radio_recovery">Le réseau mobile est désactivé. Vérifiez le mode avion avant de réessayer.</string>
     <string name="sms_service_recovery">Réseau mobile indisponible. Réessayez quand vous aurez du réseau.</string>
     <string name="sms_unknown_recovery">Message non envoyé. Vérifiez le numéro et votre connexion au réseau mobile, puis réessayez.</string>
+    <string name="message_awaiting_delivery">En attente de l’accusé de réception</string>
+    <string name="mms_no_eligible_recipients">Aucun destinataire non bloqué ne peut recevoir cette photo.</string>
 </resources>

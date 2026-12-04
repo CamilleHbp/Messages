@@ -1,5 +1,7 @@
 package com.anindra.messages.ui
 
+import com.anindra.messages.R
+import com.anindra.messages.data.RecipientSend
 import com.anindra.messages.data.Message
 
 /** Pure derivation of the "Message details" rows, kept out of the composable so
@@ -7,7 +9,7 @@ import com.anindra.messages.data.Message
 object MessageDetails {
     enum class Kind { SMS, MMS }
     enum class Direction { TO, FROM }
-    enum class Status { SENDING, SENT, DELIVERED, RECEIVED, FAILED }
+    enum class Status { SENDING, SENT, AWAITING_REPORT, UNDELIVERED, DELIVERED, RECEIVED, FAILED }
 
     fun kind(transport: String): Kind =
         if (transport.equals("mms", ignoreCase = true)) Kind.MMS else Kind.SMS
@@ -21,6 +23,37 @@ object MessageDetails {
         "failed" -> Status.FAILED
         else -> Status.SENT
     }
+
+    fun status(raw: String, receipt: RecipientSend?): Status {
+        val base = status(raw)
+        if (base != Status.SENT || receipt == null) return base
+        return when {
+            receipt.deliveryFailed.isNotEmpty() -> Status.UNDELIVERED
+            receipt.reportsRequested == true && receipt.sent.isNotEmpty() && receipt.delivered.size < receipt.parts ->
+                Status.AWAITING_REPORT
+            else -> base
+        }
+    }
+
+    fun status(message: Message): Status =
+        status(message.status, message.recipientSends.singleOrNull()?.takeIf { it.direct })
+
+    fun label(status: Status): Int = when (status) {
+        Status.SENDING -> R.string.message_status_sending
+        Status.SENT -> R.string.message_status_sent
+        Status.AWAITING_REPORT -> R.string.message_awaiting_delivery
+        Status.UNDELIVERED -> R.string.notif_not_delivered
+        Status.DELIVERED -> R.string.message_status_delivered
+        Status.RECEIVED -> R.string.message_status_received
+        Status.FAILED -> R.string.message_status_failed
+    }
+
+    fun bubbleStatusLabel(message: Message, deliveryReports: Boolean): Int? =
+        when (val state = status(message)) {
+            Status.SENDING -> label(state)
+            Status.DELIVERED, Status.AWAITING_REPORT, Status.UNDELIVERED -> label(state).takeIf { deliveryReports }
+            else -> null
+        }
 
     /** Epoch millis of the delivery confirmation, or null when the message was
      *  never delivered (incoming, still sending, failed, or no report). */

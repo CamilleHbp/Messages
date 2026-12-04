@@ -112,7 +112,6 @@
     <string name="group_no_service">Sin servicio móvil</string>
     <string name="group_radio_off">Radio móvil desactivada</string>
     <string name="chat_scheduled_more">+%d más</string>
-    <string name="chat_send_now">Enviar ahora</string>
     <string name="chat_cancel_scheduled">Cancelar mensaje programado</string>
     <string name="chat_confirm_cancel_schedule">¿Cancelar este mensaje programado?</string>
     <string name="chat_keep_scheduled">Mantener la programación</string>
@@ -122,4 +121,6 @@
     <string name="sms_radio_recovery">La radio móvil está desactivada. Comprueba el modo avión antes de reintentarlo.</string>
     <string name="sms_service_recovery">Sin servicio móvil. Vuelve a intentarlo cuando tengas cobertura.</string>
     <string name="sms_unknown_recovery">No se ha enviado. Comprueba el número y la cobertura y vuelve a intentarlo.</string>
+    <string name="message_awaiting_delivery">Esperando el informe de entrega</string>
+    <string name="mms_no_eligible_recipients">Ningún destinatario desbloqueado puede recibir esta imagen.</string>
 </resources>

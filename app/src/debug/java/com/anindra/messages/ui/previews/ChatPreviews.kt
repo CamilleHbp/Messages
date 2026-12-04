@@ -318,7 +318,7 @@ private fun ForwardPickerPreview() {
                 sampleConversation(1, "Priya Raman", "Are we still on for tomorrow?"),
                 sampleConversation(2, "Work group", "Ana: pushed the fix")
             ),
-            onPick = { _, _ -> },
+            onPick = {},
             onDismiss = {}
         )
     }
