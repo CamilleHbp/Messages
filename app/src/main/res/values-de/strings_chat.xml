@@ -125,4 +125,15 @@
     <string name="mms_no_eligible_recipients">Kein nicht blockierter Empfänger kann dieses Bild empfangen.</string>
     <string name="sms_segment_count">SMS-Teile · %1$d</string>
     <string name="mms_download_waiting">Der MMS-Download muss erneut versucht werden.</string>
+    <string name="send_photos_separately">Fotos einzeln senden</string>
+    <string name="photos_exceed_mms_limit">Diese Fotos überschreiten die Größenbeschränkung für eine MMS.</string>
+    <string name="group_mms_setting">Gruppen-MMS</string>
+    <string name="group_mms_explanation">Alle sehen die Telefonnummern der anderen Empfänger. Antworten können an die gesamte Gruppe gehen.</string>
+    <string name="audio_message">Audionachricht</string>
+    <string name="audio_play">Audio %1$d abspielen</string>
+    <string name="audio_pause">Audio %1$d pausieren</string>
+    <string name="audio_save">Audio speichern</string>
+    <string name="audio_saved">Audio in Downloads/Messages gespeichert</string>
+    <string name="audio_play_failed">Audio kann nicht abgespielt werden</string>
+    <string name="audio_save_failed">Audio kann nicht gespeichert werden</string>
 </resources>

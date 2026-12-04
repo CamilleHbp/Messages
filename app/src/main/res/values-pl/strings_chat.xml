@@ -125,4 +125,15 @@
     <string name="mms_no_eligible_recipients">Żaden niezablokowany odbiorca nie może otrzymać tego zdjęcia.</string>
     <string name="sms_segment_count">Części SMS · %1$d</string>
     <string name="mms_download_waiting">Pobieranie MMS-a wymaga ponowienia.</string>
+    <string name="send_photos_separately">Wyślij zdjęcia osobno</string>
+    <string name="photos_exceed_mms_limit">Te zdjęcia przekraczają limit rozmiaru jednej wiadomości MMS.</string>
+    <string name="group_mms_setting">Grupowe MMS-y</string>
+    <string name="group_mms_explanation">Każdy zobaczy numery telefonów pozostałych odbiorców. Odpowiedzi mogą trafić do całej grupy.</string>
+    <string name="audio_message">Wiadomość głosowa</string>
+    <string name="audio_play">Odtwórz nagranie %1$d</string>
+    <string name="audio_pause">Wstrzymaj nagranie %1$d</string>
+    <string name="audio_save">Zapisz nagranie</string>
+    <string name="audio_saved">Zapisano nagranie w Downloads/Messages</string>
+    <string name="audio_play_failed">Nie można odtworzyć nagrania</string>
+    <string name="audio_save_failed">Nie można zapisać nagrania</string>
 </resources>

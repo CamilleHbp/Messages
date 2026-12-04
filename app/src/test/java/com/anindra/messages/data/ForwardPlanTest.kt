@@ -23,7 +23,7 @@ class ForwardPlanTest {
         val plan = ForwardPlan.forSelection(msg("image", "content://media/42"), "caption").single()
         assertTrue(plan is ForwardPlan.Mms)
         plan as ForwardPlan.Mms
-        assertEquals("content://media/42", plan.mediaUri)
+        assertEquals(listOf("content://media/42"), plan.mediaUris)
         assertEquals("caption", plan.caption)
     }
 

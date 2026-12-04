@@ -128,6 +128,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -250,13 +251,16 @@ internal fun TextCopyDialog(
 }
 
 @Composable
-internal fun FailedSendActions(onRetry: () -> Unit, onChooseSim: (() -> Unit)?, statusLabel: Int = R.string.chat_status_not_sent) {
+internal fun FailedSendActions(onRetry: () -> Unit, onChooseSim: (() -> Unit)?, statusLabel: Int = R.string.chat_status_not_sent, onSplit: (() -> Unit)? = null) {
     androidx.compose.foundation.layout.FlowRow(verticalArrangement = Arrangement.Center,
         itemVerticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(statusLabel), color = MaterialTheme.colorScheme.error,
             style = MaterialTheme.typography.labelSmall)
         TextButton(onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp)) {
             Text(stringResource(R.string.chat_retry))
+        }
+        if (onSplit != null) TextButton(onClick = onSplit, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text(stringResource(R.string.send_photos_separately))
         }
         if (onChooseSim != null) TextButton(onClick = onChooseSim, modifier = Modifier.heightIn(min = 48.dp)) {
             Text(stringResource(R.string.choose_retry_sim))
@@ -340,6 +344,7 @@ internal fun ChatBubble(
     onEntranceStart: () -> Unit = {},
     onLongPress: () -> Unit = {},
     onRetry: () -> Unit = {},
+    onSplit: (() -> Unit)? = null,
     onChooseSim: (() -> Unit)? = null,
     onReact: (String) -> Unit = {},
     showReactionBar: Boolean = false,
@@ -439,11 +444,12 @@ internal fun ChatBubble(
             Layout(
                 content = {
             Box {
-                if (msg.mediaType == "image" && msg.mediaUri.isNotBlank()) {
+                if (!isLockedAndHidden && (msg.photoUris.isNotEmpty() || msg.audioPartIds.isNotEmpty())) {
                     Column(
                         horizontalAlignment = if (msg.isMe) Alignment.End else Alignment.Start,
                     ) {
-                        val photos = msg.photoUris
+                        msg.audioPartIds.forEachIndexed { index, id -> key(id) { AudioAttachment(id, index + 1) } }
+                    val photos = msg.photoUris
                         photos.forEachIndexed { index, uri ->
                             ImageBubble(
                                 uri = uri, isMe = msg.isMe,
@@ -549,7 +555,7 @@ internal fun ChatBubble(
             }
 
             if (!msg.hasGroupSendResults && msg.status == "failed" && msg.isMe) {
-                FailedSendActions(onRetry, onChooseSim, smsFailureLabel(msg))
+                FailedSendActions(onRetry, onChooseSim, smsFailureLabel(msg), onSplit)
             } else if (showTime) {
                 // Google shows the type only on your own messages.
                 val statusText = if (msg.isMe) {
@@ -1488,6 +1494,7 @@ fun ChatScreen(
                         needsReview = needsReview,
                         onCancelSend = ::cancelDelayedSend,
                         hasAttachments = visibleMedia.isNotEmpty(),
+                        groupMms = convo?.groupMms == true && (convo?.recipientCount ?: 0) > 1,
                         onSend = {
                             val addr = convo?.address ?: return@InputBar
                             if (vm.isNumberBlocked(addr)) {
@@ -1606,6 +1613,7 @@ fun ChatScreen(
                                 selectedMessageIds.size == 1 &&
                                 msg.id in selectedMessageIds,
                             onRetry = { vm.retryMessage(msg.id) },
+                            onSplit = if (msg.smsError == com.anindra.messages.data.MmsSupport.PHOTOS_TOO_LARGE) ({ vm.sendPhotosSeparately(msg.id) }) else null,
                             onChooseSim = if (SimSwitcher.canChooseRetrySim(msg.subId, sims)) ({
                                 retryingMessageId = msg.id
                                 showRetrySimPicker = true
@@ -2592,6 +2600,7 @@ fun MessageRow(
     deliveryReports: Boolean,
     forwardingEnabled: Boolean = false,
     onRetry: () -> Unit = {},
+    onSplit: (() -> Unit)? = null,
     onChooseSim: (() -> Unit)? = null,
     onLongPress: () -> Unit = {},
     highlightLinks: Boolean = false,
@@ -2659,7 +2668,7 @@ fun MessageRow(
         modifier = Modifier.fillMaxWidth()
     ) {
         Box {
-            if (msg.mediaType == "image" && msg.mediaUri.isNotBlank()) {
+            if (!isLockedAndHidden && (msg.photoUris.isNotEmpty() || msg.audioPartIds.isNotEmpty())) {
                 Column(
                     horizontalAlignment = if (msg.isMe) Alignment.End else Alignment.Start,
                     modifier = Modifier.combinedClickable(
@@ -2667,6 +2676,7 @@ fun MessageRow(
                         onLongClick = { onLongPress() }
                     )
                 ) {
+                    msg.audioPartIds.forEachIndexed { index, id -> key(id) { AudioAttachment(id, index + 1) } }
                     val photos = msg.photoUris
                     photos.forEachIndexed { index, uri ->
                         ImageBubble(uri = uri, isMe = msg.isMe,
@@ -2723,7 +2733,7 @@ fun MessageRow(
         val simLabelFinal = simLabel
 
         if (!msg.hasGroupSendResults && msg.status == "failed" && msg.isMe) {
-            FailedSendActions(onRetry, onChooseSim, smsFailureLabel(msg))
+            FailedSendActions(onRetry, onChooseSim, smsFailureLabel(msg), onSplit)
         } else {
             val statusText = if (msg.isMe) {
                 val label = if (showStatus) MessageDetails.bubbleStatusLabel(msg, deliveryReports) else null
@@ -2876,6 +2886,7 @@ internal fun InputBar(
     onAttach: () -> Unit,
     showEmojiButton: Boolean = false,
     hasAttachments: Boolean = false,
+    groupMms: Boolean = false,
     sims: List<SimCard> = emptyList(),
     currentSimId: Int = -1,
     onCycleSim: () -> Unit = {},
@@ -2884,8 +2895,8 @@ internal fun InputBar(
     onCancelSend: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val segments = remember(context, draft, currentSimId, hasAttachments) {
-        multipartCount(draft, hasAttachments) { text ->
+    val segments = remember(context, draft, currentSimId, hasAttachments, groupMms) {
+        multipartCount(draft, hasAttachments || groupMms) { text ->
             SmsSender.manager(context, currentSimId).divideMessage(text).size
         }
     }

@@ -64,8 +64,8 @@ class PendingMediaWiringTest {
             chat.contains("vm.submitMessage(conversationId, draft, pendingMedia.toList(), currentSimId)"),
         )
         assertTrue(
-            "the draft must ride as the first picture's caption",
-            locate("data/Repository.kt").contains("if (index == 0) record.draft.trim() else \"\""),
+            "the claim must create one outgoing message with the staged photos and caption",
+            locate("data/Repository.kt").contains("listOf(sendPhotos(id, record.media, record.draft.trim(), record.simId))"),
         )
     }
 

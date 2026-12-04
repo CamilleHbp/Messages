@@ -125,4 +125,15 @@
     <string name="mms_no_eligible_recipients">Нет незаблокированных получателей, которым можно отправить это изображение.</string>
     <string name="sms_segment_count">Части SMS · %1$d</string>
     <string name="mms_download_waiting">Необходимо повторить загрузку MMS.</string>
+    <string name="send_photos_separately">Отправить фотографии отдельно</string>
+    <string name="photos_exceed_mms_limit">Фотографии превышают допустимый размер одного MMS.</string>
+    <string name="group_mms_setting">Групповые MMS</string>
+    <string name="group_mms_explanation">Все участники увидят номера других получателей. Ответы могут отправляться всей группе.</string>
+    <string name="audio_message">Аудиосообщение</string>
+    <string name="audio_play">Воспроизвести аудио %1$d</string>
+    <string name="audio_pause">Приостановить аудио %1$d</string>
+    <string name="audio_save">Сохранить аудио</string>
+    <string name="audio_saved">Аудио сохранено в Downloads/Messages</string>
+    <string name="audio_play_failed">Не удалось воспроизвести аудио</string>
+    <string name="audio_save_failed">Не удалось сохранить аудио</string>
 </resources>

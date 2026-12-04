@@ -28,7 +28,7 @@ class LegacyBackupSchemaTest {
     )
 
     private val currentColumns = v8Columns + setOf(
-        "locked", "sub_id", "transport", "photo_part_ids", "deleted_at"
+        "locked", "sub_id", "transport", "photo_part_ids", "photo_uris", "audio_part_ids", "deleted_at"
     )
 
     @Test
@@ -62,8 +62,9 @@ class LegacyBackupSchemaTest {
         val now = select(currentColumns)
 
         listOf(old to "v8", now to "current").forEach { (cols, label) ->
-            assertEquals("$label: column count must be stable", 13, cols.size)
+            assertEquals("$label: column count must be stable", 15, cols.size)
             assertEquals(if (label == "v8") "NULL" else "photo_part_ids", cols[LegacyBackupSchema.PHOTO_PART_IDS_INDEX])
+            assertEquals(if (label == "v8") "NULL" else "audio_part_ids", cols[LegacyBackupSchema.AUDIO_PART_IDS_INDEX])
             assertEquals("$label: sys_id must stay at index 8", "sys_id", cols[8])
             assertEquals(
                 "$label: locked must land at index 9",

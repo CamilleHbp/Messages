@@ -69,10 +69,10 @@ class SmsIeBackupTest {
         assertEquals("+15551230004", mms.address)
         assertEquals("mms caption", mms.body)
         assertEquals(1_700_000_000_000L, mms.timestamp)
-        assertNotNull(mms.imageBytes)
-        assertEquals(3, mms.imageBytes!!.size)
-        assertEquals("image/jpeg", mms.imageMime)
-        assertEquals("PART_7.jpg", mms.imageName)
+        assertNotNull(mms.images.firstOrNull()?.read?.invoke())
+        assertEquals(3, mms.images.firstOrNull()?.read?.invoke()!!.size)
+        assertEquals("image/jpeg", mms.images.single().mime)
+        assertEquals("PART_7.jpg", mms.images.single().name)
     }
 
     @Test
@@ -85,7 +85,7 @@ class SmsIeBackupTest {
         assertTrue(mms.isMe)
         assertEquals("+15552223333", mms.address)
         assertEquals("sent mms", mms.body)
-        assertNull(mms.imageBytes)
+        assertNull(mms.images.firstOrNull()?.read?.invoke())
     }
 
     @Test
@@ -136,8 +136,8 @@ class SmsIeBackupTest {
         assertEquals("+15554449630", mms.address)
         assertEquals(1_790_269_630_000L, mms.timestamp)
         assertEquals("received", mms.status)
-        assertEquals("image/png", mms.imageMime)
-        assertEquals(3, mms.imageBytes!!.size)
+        assertEquals("image/png", mms.images.single().mime)
+        assertEquals(3, mms.images.firstOrNull()?.read?.invoke()!!.size)
     }
 
     @Test

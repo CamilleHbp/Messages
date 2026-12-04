@@ -121,4 +121,15 @@
     <string name="mms_no_eligible_recipients">沒有可接收這張圖片的未封鎖收件人。</string>
     <string name="sms_segment_count">簡訊段數 · %1$d</string>
     <string name="mms_download_waiting">需要重新嘗試下載多媒體簡訊。</string>
+    <string name="send_photos_separately">分開傳送相片</string>
+    <string name="photos_exceed_mms_limit">這些相片超出單封多媒體訊息的大小限制。</string>
+    <string name="group_mms_setting">群組多媒體簡訊</string>
+    <string name="group_mms_explanation">所有成員都能看到其他收件人的電話號碼。可以回覆給整個群組。</string>
+    <string name="audio_message">語音訊息</string>
+    <string name="audio_play">播放音訊 %1$d</string>
+    <string name="audio_pause">暫停音訊 %1$d</string>
+    <string name="audio_save">儲存音訊</string>
+    <string name="audio_saved">音訊已儲存到 Downloads/Messages</string>
+    <string name="audio_play_failed">無法播放音訊</string>
+    <string name="audio_save_failed">無法儲存音訊</string>
 </resources>

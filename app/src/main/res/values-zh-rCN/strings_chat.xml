@@ -121,4 +121,15 @@
     <string name="mms_no_eligible_recipients">没有可接收此图片的未屏蔽收件人。</string>
     <string name="sms_segment_count">短信段数 · %1$d</string>
     <string name="mms_download_waiting">需要重试下载彩信。</string>
+    <string name="send_photos_separately">分开发送照片</string>
+    <string name="photos_exceed_mms_limit">这些照片超出了单条彩信的大小限制。</string>
+    <string name="group_mms_setting">群组彩信</string>
+    <string name="group_mms_explanation">所有成员都能看到其他收件人的电话号码。回复可以发送给整个群组。</string>
+    <string name="audio_message">语音消息</string>
+    <string name="audio_play">播放音频 %1$d</string>
+    <string name="audio_pause">暂停音频 %1$d</string>
+    <string name="audio_save">保存音频</string>
+    <string name="audio_saved">音频已保存到 Downloads/Messages</string>
+    <string name="audio_play_failed">无法播放音频</string>
+    <string name="audio_save_failed">无法保存音频</string>
 </resources>

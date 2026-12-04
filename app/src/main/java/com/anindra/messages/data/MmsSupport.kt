@@ -25,6 +25,7 @@ object MmsSupport {
         currentBytes in 0..MAX_TEXT_BYTES && nextBytes in 0..(MAX_TEXT_BYTES - currentBytes)
 
     const val NO_ELIGIBLE_RECIPIENTS = -1
+    const val PHOTOS_TOO_LARGE = -2
 
     fun eligibleRecipients(members: List<String>, blocked: List<String>, region: String): List<String> {
         fun identity(number: String) = AddressIdentity.canonical(number, region)
@@ -35,7 +36,8 @@ object MmsSupport {
 
     data class Address(val type: Int, val value: String)
     data class Part(val id: Long, val mime: String, val text: String? = null)
-    data class Content(val body: String, val imageIds: List<Long>, val omittedParts: Int) {
+    data class Content(val body: String, val imageIds: List<Long>, val omittedParts: Int, val audioIds: List<Long> = emptyList()) {
+        val caption: String get() = if (omittedParts == 0) body else body.substringBeforeLast("[MMS: ").trimEnd()
         val imageId: Long? get() = imageIds.firstOrNull()
     }
     data class InboundMms(
@@ -162,7 +164,7 @@ object MmsSupport {
      */
     fun peer(box: Int, addresses: List<Address>, threadRecipientCount: Int?): String? {
         if (box !in 1..2) return null
-        if (addresses.any { it.type !in setOf(137, 151) }) return null
+        if (addresses.any { it.type !in setOf(137, 151, 130) }) return null
         val real = addresses.filter { it.value != "insert-address-token" }
         if (real.any { phoneAddress(it.value) == null }) return null
         return when (box) {
@@ -179,7 +181,7 @@ object MmsSupport {
 
     /** Every distinct phone recipient of an outgoing group MMS. */
     fun participants(addresses: List<Address>): List<String> =
-        addresses.filter { it.type == 151 }
+        addresses.filter { it.type == 151 || it.type == 130 }
             .mapNotNull { phoneAddress(it.value) }
             .filter { it.isNotBlank() }
             .distinct()
@@ -194,11 +196,12 @@ object MmsSupport {
         val images = parts.filter { it.id > 0 && isImage(it.mime) }.map { it.id }.distinct()
         val text = parts.filter { mime(it.mime) == "text/plain" }.mapNotNull { it.text }
             .filter { it.isNotBlank() }.joinToString("\n")
+        val audio = parts.filter { it.id > 0 && mime(it.mime).startsWith("audio/") }.map { it.id }.distinct()
         val omitted = parts.count {
-            mime(it.mime) !in setOf("text/plain", "application/smil") && !(it.id > 0 && isImage(it.mime))
+            mime(it.mime) !in setOf("text/plain", "application/smil") && !(it.id > 0 && (isImage(it.mime) || mime(it.mime).startsWith("audio/")))
         }
         val notice = if (omitted > 0) "[MMS: $omitted additional/unsupported attachment(s) not displayed]" else ""
-        return Content(listOf(text, notice).filter { it.isNotEmpty() }.joinToString("\n"), images, omitted)
+        return Content(listOf(text, notice).filter { it.isNotEmpty() }.joinToString("\n"), images, omitted, audio)
     }
 
     fun decodeText(bytes: ByteArray, charset: Int): String {

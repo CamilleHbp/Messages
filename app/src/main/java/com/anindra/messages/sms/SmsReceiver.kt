@@ -4,7 +4,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.provider.Telephony
-import com.anindra.messages.data.KeywordFilter
+import com.anindra.messages.data.InboundIngest
+import com.anindra.messages.data.InboundKind
 import com.anindra.messages.data.MessageBody
 import com.anindra.messages.data.ReactionFallback
 import com.anindra.messages.data.Repository
@@ -52,18 +53,16 @@ class SmsReceiver : BroadcastReceiver() {
         for ((address, parts) in msgs.groupBy { it.originatingAddress!! }) {
             val body = MessageBody.normalize(parts.joinToString("") { it.messageBody!! })
 
-            // Blocked sender: keep the message in the "Spam & blocked" folder
-            // (no notification, no sound) instead of dropping it.
-            if (repo.isAddressBlocked(address)) {
-                repo.receiveSpamMessage(address, body, subId = subId)
-                continue
-            }
-
-            // Blocked keyword: store it soft-deleted for Spam & blocked and skip
-            // the notification/sound. It does not go to Trash.
-            if (KeywordFilter.route(body, repo.settings.blockedKeywords) == KeywordFilter.Route.TRASH) {
-                repo.receiveBlockedMessage(address, body, subId = subId)
-                continue
+            when (InboundIngest.classify(repo.isAddressBlocked(address), body, repo.settings.blockedKeywords)) {
+                InboundKind.BLOCKED_NUMBER -> {
+                    repo.receiveSpamMessage(address, body, subId = subId)
+                    continue
+                }
+                InboundKind.BLOCKED_KEYWORD -> {
+                    repo.receiveBlockedMessage(address, body, subId = subId)
+                    continue
+                }
+                InboundKind.NORMAL -> Unit
             }
 
             // A reaction sent by another of our devices arrives as text (#188):

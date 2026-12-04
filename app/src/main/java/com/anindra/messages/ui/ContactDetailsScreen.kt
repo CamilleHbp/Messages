@@ -104,6 +104,7 @@ onBack: () -> Unit,
     val notificationsEnabled by vm.conversationNotificationsEnabledFlow(conversationId)
         .collectAsState(initial = true)
     var notifState by remember(notificationsEnabled) { mutableStateOf(notificationsEnabled) }
+    var confirmGroupMms by remember(conversationId) { mutableStateOf(false) }
     var showBlockDialog by remember { mutableStateOf(false) }
     var numberIsBlocked by remember { mutableStateOf(false) }
     LaunchedEffect(address) { numberIsBlocked = vm.isNumberBlocked(address) }
@@ -337,6 +338,20 @@ onBack: () -> Unit,
                         )
                     }
                 )
+                if (isGroup) {
+                    DetailCardRow(
+                        icon = Icons.Rounded.Person,
+                        title = stringResource(R.string.group_mms_setting),
+                        onClick = {
+                            if (convo!!.groupMms) vm.setGroupMms(conversationId, false) else confirmGroupMms = true
+                        },
+                        trailing = {
+                            Switch(checked = convo!!.groupMms, onCheckedChange = { enabled ->
+                                if (enabled) confirmGroupMms = true else vm.setGroupMms(conversationId, false)
+                            })
+                        }
+                    )
+                }
                 // Blocking one member would block the whole thread, so a group has
                 // nothing here to block.
                 if (!isGroup) {
@@ -446,6 +461,22 @@ onBack: () -> Unit,
         }
     }
 
+    if (confirmGroupMms) {
+        AlertDialog(
+            onDismissRequest = { confirmGroupMms = false },
+            title = { Text(stringResource(R.string.group_mms_setting)) },
+            text = { Text(stringResource(R.string.group_mms_explanation)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.setGroupMms(conversationId, true)
+                    confirmGroupMms = false
+                }) { Text(stringResource(R.string.common_ok)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmGroupMms = false }) { Text(stringResource(R.string.common_cancel)) }
+            }
+        )
+    }
     if (showBlockDialog) {
         AlertDialog(
             onDismissRequest = { showBlockDialog = false },

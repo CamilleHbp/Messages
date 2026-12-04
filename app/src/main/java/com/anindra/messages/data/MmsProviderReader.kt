@@ -12,7 +12,9 @@ internal class MmsProviderReader(private val resolver: ContentResolver) {
         val isMe: Boolean,
         val read: Boolean,
         val subId: Int,
-        val content: MmsSupport.Content
+        val content: MmsSupport.Content,
+        val destinations: List<String> = emptyList(),
+        val providerGroup: Boolean = false
     )
 
     fun read(existing: Set<Long>, consume: (Message) -> Unit) {
@@ -38,15 +40,17 @@ internal class MmsProviderReader(private val resolver: ContentResolver) {
                     val box = cursor.getInt(3)
                     if (!MmsSupport.isImportable(box, cursor.getInt(4))) continue
                     val timestamp = MmsSupport.milliseconds(cursor.getLong(2)) ?: continue
-                    val address = MmsSupport.peer(box, addresses(id), recipients[cursor.getLong(1)])
+                    val headers = addresses(id)
+                    val peerCount = recipients[cursor.getLong(1)]
+                    val address = MmsSupport.peer(box, headers, peerCount)
                     if (address == null) {
                         android.util.Log.i("RepoSync", "MMS skipped: group or unverified phone participants")
                         continue
                     }
                     val content = MmsSupport.content(parts(id))
-                    if (content.imageId == null && content.body.isBlank()) continue
+                    if (content.imageId == null && content.audioIds.isEmpty() && content.body.isBlank()) continue
                     Message(id, address, timestamp, box == 2, cursor.getInt(5) != 0,
-                        if (cursor.isNull(6)) -1 else cursor.getInt(6), content)
+                        if (cursor.isNull(6)) -1 else cursor.getInt(6), content, MmsSupport.participants(headers), (peerCount ?: 0) > 1)
                 } catch (_: Exception) {
                     android.util.Log.w("RepoSync", "MMS skipped: provider content unavailable or unsupported")
                     continue

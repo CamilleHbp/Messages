@@ -42,16 +42,7 @@ sealed interface FitOutcome {
     data object TooLarge : FitOutcome
 }
 
-/** Largest part of the budget the text body may claim, leaving room for SMIL and headers. */
-const val MMS_TEXT_BUDGET_FRACTION = 0.25
-
-/**
- * Splits the message budget between the attachment and its caption.
- *
- * Pure so the arithmetic is testable without Android. The split is deliberately
- * biased: a caption is optional and an attachment is the point of the message, so
- * on a tight budget the attachment keeps the larger share.
- */
+/** Reserves the full UTF-8 caption, SMIL and wire framing before fitting photos. */
 object BudgetPolicy {
     /**
      * Headroom for the SMIL part, the header block and multipart framing, so an
@@ -66,7 +57,7 @@ object BudgetPolicy {
     ): Long {
         val total = carrierMaxMessageSize.toLong() - PDU_OVERHEAD_BYTES
         if (total <= 0) return 0
-        val textShare = (captionBytes.toLong() * MMS_TEXT_BUDGET_FRACTION).toLong() + partCount.toLong() * 512
+        val textShare = captionBytes.toLong() + partCount.toLong() * 512
         return (total - textShare).coerceAtLeast(0)
     }
 }

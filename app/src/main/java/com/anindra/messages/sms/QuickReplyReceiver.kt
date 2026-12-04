@@ -41,7 +41,9 @@ class QuickReplyReceiver : BroadcastReceiver() {
                         NotificationHelper.dismissIfCurrent(context, notificationId, intent.getLongExtra(NotificationHelper.EXTRA_MESSAGE_ID, 0))
                     } catch (_: SecurityException) {
                     }
-                    SmsSender.sendDirect(context, repo, message, address)
+                    if (message.transport == com.anindra.messages.data.MmsSupport.TRANSPORT_MMS)
+                        SmsSender.sendGroupMms(context, repo, message)
+                    else SmsSender.sendDirect(context, repo, message, address)
                 }
             } catch (_: Exception) {
             } finally {

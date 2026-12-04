@@ -2,10 +2,13 @@ package com.anindra.messages.mms.fit
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import com.anindra.messages.mms.spi.AttachmentFitter
 import com.anindra.messages.mms.spi.FitOutcome
 import com.anindra.messages.mms.spi.FitRequest
 import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.nio.ByteBuffer
 import kotlin.math.max
 
 /**
@@ -36,11 +39,28 @@ class ImageAttachmentFitter(
         val sourceHeight = bounds.outHeight
         if (sourceWidth <= 0 || sourceHeight <= 0) return FitOutcome.Unreadable
 
-        val cap = if (request.dimensionLimitsReported) {
+        val carrierCap = if (request.dimensionLimitsReported) {
             ImageSizing.fitWithin(
                 sourceWidth, sourceHeight, request.maxImageWidth, request.maxImageHeight,
             )
-        } else {
+        } else null
+        if (carrierCap == null && bounds.outMimeType == PNG && request.bytes.size <= request.budgetBytes &&
+            hasOnlyPngImageChunks(request.bytes)
+        ) {
+            // Bounds alone can succeed on a damaged image. Decode a small validation bitmap
+            // before returning the original, keeping memory bounded for very large dimensions.
+            try {
+                ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(request.bytes))) { decoder, _, _ ->
+                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                    decoder.setTargetSize(sourceWidth.coerceAtMost(128), sourceHeight.coerceAtMost(128))
+                }.recycle()
+            } catch (_: IOException) {
+                return FitOutcome.Unreadable
+            }
+            return FitOutcome.Fitted(request.bytes, PNG, sourceWidth, sourceHeight)
+        }
+
+        val cap = if (request.dimensionLimitsReported) carrierCap else {
             ImageSizing.fitWithin(sourceWidth, sourceHeight, MAX_UNREPORTED_EDGE, MAX_UNREPORTED_EDGE)
         }
         val startWidth = cap?.width ?: sourceWidth
@@ -94,6 +114,27 @@ class ImageAttachmentFitter(
 
     companion object {
         const val JPEG = "image/jpeg"
+        private const val PNG = "image/png"
+
+        private val PNG_IMAGE_CHUNKS = setOf("IHDR", "PLTE", "IDAT", "IEND", "tRNS", "gAMA", "sRGB", "cHRM")
+
+        /** The old JPEG conversion stripped embedded metadata. Preserve that privacy property
+         * when sending the original PNG by accepting only image and color chunks. */
+        internal fun hasOnlyPngImageChunks(bytes: ByteArray): Boolean {
+            val data = ByteBuffer.wrap(bytes)
+            if (data.remaining() < 8 || data.long != 0x89504E470D0A1A0AuL.toLong()) return false
+            var sawPixels = false
+            while (data.remaining() >= 12) {
+                val length = data.int
+                val type = String(bytes, data.position(), 4, Charsets.US_ASCII)
+                data.position(data.position() + 4)
+                if (length < 0 || length > data.remaining() - 4 || type !in PNG_IMAGE_CHUNKS) return false
+                if (type == "IEND") return sawPixels && length == 0 && data.remaining() == 4
+                if (type == "IDAT") sawPixels = true
+                data.position(data.position() + length + 4)
+            }
+            return false
+        }
 
         /** Descending ladder: the first entry that fits is used. */
         val DEFAULT_QUALITIES = intArrayOf(85, 75, 60, 45)

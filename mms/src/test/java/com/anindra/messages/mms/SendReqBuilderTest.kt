@@ -32,7 +32,7 @@ class SendReqBuilderTest {
     ) = SendReqRequest(
         addresses = addresses,
         caption = caption,
-        attachment = FittedAttachment("image/jpeg", attachmentBytes),
+        attachments = listOf(FittedAttachment("image/jpeg", attachmentBytes)),
         profile = profile,
         subscriptionId = Wire.SUBSCRIPTION_ID,
         headers = headers,
@@ -164,7 +164,7 @@ class SendReqBuilderTest {
     @Test
     fun aMediaTypeWithNoSmilElementIsRefusedRatherThanSentBlank() {
         val outcome = SendReqBuilder.build(
-            request().copy(attachment = FittedAttachment("application/octet-stream", ByteArray(8)), caption = ""),
+            request().copy(attachments = listOf(FittedAttachment("application/octet-stream", ByteArray(8))), caption = ""),
             noSender,
             now,
         )
@@ -216,6 +216,6 @@ class SendReqBuilderTest {
 
     private val Smil = "<smil xmlns=\"http://www.w3.org/2001/SMIL20/Language\">" +
         "<head><layout/></head><body><par dur=\"8000ms\">" +
-        "<img src=\"image\"/><text src=\"text\"/>" +
+        "<img src=\"image.jpg\"/><text src=\"text.txt\"/>" +
         "</par></body></smil>"
 }

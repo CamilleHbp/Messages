@@ -26,28 +26,10 @@ object SmsIeBackup {
         val isMms: Boolean,
         val read: Boolean,
         val status: String,
-        val imageBytes: ByteArray? = null,
-        val imageMime: String = "",
-        val imageName: String = ""
-    ) {
-        override fun equals(other: Any?): Boolean =
-            other is Message && address == other.address && body == other.body &&
-                timestamp == other.timestamp && isMe == other.isMe && isMms == other.isMms &&
-                read == other.read && status == other.status &&
-                imageName == other.imageName && imageMime == other.imageMime &&
-                (imageBytes?.size ?: -1) == (other.imageBytes?.size ?: -1)
+        val images: List<Image> = emptyList()
+    )
 
-        override fun hashCode(): Int {
-            var result = address.hashCode()
-            result = 31 * result + body.hashCode()
-            result = 31 * result + timestamp.hashCode()
-            result = 31 * result + isMe.hashCode()
-            result = 31 * result + isMms.hashCode()
-            result = 31 * result + status.hashCode()
-            result = 31 * result + imageName.hashCode()
-            return result
-        }
-    }
+    data class Image(val name: String, val mime: String, val read: () -> ByteArray?)
 
     data class Parsed(val messages: List<Message>, val version: Int)
 
@@ -108,7 +90,7 @@ object SmsIeBackup {
     }
 
     private fun record(record: JSONObject, partBytes: (String) -> ByteArray?): Message? {
-        val isMms = record.has("m_type") || record.has("__parts") ||
+        val isMms = record.has("m_type") || record.has("parts") || record.has("__parts") ||
             record.has("__sender_address")
         return if (isMms) mms(record, partBytes) else sms(record)
     }
@@ -132,14 +114,13 @@ object SmsIeBackup {
         val (isMe, status) = mmsStatus(record.optInt("msg_box", 1))
         val address = mmsPeer(record, isMe)
         if (address.isEmpty()) return null
-        val parts = record.optJSONArray("__parts") ?: JSONArray()
+        val parts = record.optJSONArray("__parts") ?: record.optJSONArray("parts") ?: JSONArray()
 
         val text = StringBuilder()
-        var imageBytes: ByteArray? = null
-        var imageMime = ""
-        var imageName = ""
-        for (i in 0 until parts.length()) {
-            val part = parts.optJSONObject(i) ?: continue
+        val images = mutableListOf<Image>()
+        val ordered = (0 until parts.length()).mapNotNull { parts.optJSONObject(it) }
+            .sortedBy { it.optInt("seq", 0) }
+        for (part in ordered) {
             val ct = MmsSupport.mime(part.optString("ct", ""))
             when {
                 ct == "text/plain" -> {
@@ -153,12 +134,15 @@ object SmsIeBackup {
                         text.append(value)
                     }
                 }
-                imageBytes == null && MmsSupport.isImage(ct) -> {
+                MmsSupport.isImage(ct) -> {
                     val file = part.optString("_data").substringAfterLast('/')
-                    imageBytes = partBytes(file)
-                    if (imageBytes != null) {
-                        imageMime = ct
-                        imageName = file.ifBlank { "image.${extensionFor(ct)}" }
+                    val inline = part.optString("binary_data").takeIf { it.isNotBlank() }
+                    if (inline != null || file.isNotBlank()) images += Image(file, ct) {
+                        if (inline == null) partBytes(file)
+                        else if (inline.length <= SmsIeReader.MAX_PART_BYTES * 3 / 2)
+                            runCatching { java.util.Base64.getMimeDecoder().decode(inline) }
+                                .getOrNull()?.takeIf { it.size <= SmsIeReader.MAX_PART_BYTES }
+                        else null
                     }
                 }
             }
@@ -172,17 +156,15 @@ object SmsIeBackup {
             isMms = true,
             read = record.optInt("read", 1) != 0,
             status = status,
-            imageBytes = imageBytes,
-            imageMime = imageMime,
-            imageName = imageName
+            images = images
         )
     }
 
     /** Sent MMS carry the recipient; inbox MMS carry the sender. */
     fun mmsPeer(record: JSONObject, isMe: Boolean): String {
-        val sender = record.optJSONObject("__sender_address")?.optString("address")
+        val sender = (record.optJSONObject("__sender_address") ?: record.optJSONObject("sender_address"))?.optString("address")
         if (!isMe && !sender.isNullOrBlank()) return sender.trim()
-        val recipients = record.optJSONArray("__recipient_addresses")
+        val recipients = record.optJSONArray("__recipient_addresses") ?: record.optJSONArray("recipient_addresses")
         if (recipients != null) {
             for (i in 0 until recipients.length()) {
                 val addr = recipients.optJSONObject(i)?.optString("address")
@@ -226,7 +208,7 @@ object LegacyBackupSchema {
      * The order matters: the caller reads these positionally and the original
      * query put transport last, so the order here is locked, sub_id, transport.
      */
-    private val OPTIONAL = listOf("locked" to "0", "sub_id" to "-1", "transport" to "'sms'", "photo_part_ids" to "NULL")
+    private val OPTIONAL = listOf("locked" to "0", "sub_id" to "-1", "transport" to "'sms'", "photo_part_ids" to "NULL", "photo_uris" to "NULL", "audio_part_ids" to "NULL")
 
     /** Always present, in the order the caller reads them. */
     private val REQUIRED =
@@ -272,4 +254,6 @@ object LegacyBackupSchema {
     const val SUB_ID_INDEX = 10
     const val TRANSPORT_INDEX = 11
     const val PHOTO_PART_IDS_INDEX = 12
+    const val PHOTO_URIS_INDEX = 13
+    const val AUDIO_PART_IDS_INDEX = 14
 }

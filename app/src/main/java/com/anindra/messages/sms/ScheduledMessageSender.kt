@@ -87,6 +87,8 @@ class ScheduledMessageSender : BroadcastReceiver() {
                 val accepted = runCatching {
                     cancel(context, id)
                     if (repo.isAddressBlocked(scheduled.address)) return@runCatching null
+                    if (stored.transport == com.anindra.messages.data.MmsSupport.TRANSPORT_MMS)
+                        return@runCatching SmsSender.sendGroupMms(context, repo, stored)
                     val recipients = repo.conversationRecipients(scheduled.conversationId)
                         .ifEmpty { listOf(scheduled.address) }
                         .filter { com.anindra.messages.ui.isPhoneNumber(it) && !repo.isAddressBlocked(it) }

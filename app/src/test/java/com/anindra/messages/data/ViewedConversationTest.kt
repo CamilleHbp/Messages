@@ -29,7 +29,7 @@ class ViewedConversationTest {
 
     @Test
     fun importProviderMmsGuardsUnreadWithViewedConversationId() {
-        assertTrue(repositorySrc.contains("!message.isMe && !message.read && !isConversationVisible(cid)"))
+        assertTrue(repositorySrc.contains("!message.isMe && kind == InboundKind.NORMAL && !message.read && !isConversationVisible(cid)"))
     }
 
     @Test

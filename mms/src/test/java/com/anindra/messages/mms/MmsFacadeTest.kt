@@ -47,10 +47,7 @@ class MmsFacadeTest {
     ) = OutgoingMessage(
         addresses = listOf("+15551230000"),
         caption = caption,
-        attachmentMimeType = "image/jpeg",
-        attachmentBytes = ByteArray(2_048),
-        sourceWidth = 4_000,
-        sourceHeight = 3_000,
+        attachments = listOf(OutgoingAttachment("image/jpeg", 4_000, 3_000) { ByteArray(2_048) }),
         subscriptionId = subscriptionId,
     )
 
@@ -79,6 +76,22 @@ class MmsFacadeTest {
             listener.onRetrieveCompleted(parseOrFail(Wire.retrieveConf("text" to "downloaded")), 200)
         },
     )
+
+    @Test
+    fun twoIndividuallySendablePhotosCannotExceedTheCombinedBudget() {
+        val transport = acceptedTransport()
+        val fitter = RecordingFitter {
+            if (it.bytes.size > it.budgetBytes) FitOutcome.TooLarge
+            else FitOutcome.Fitted(it.bytes, it.mimeType, 10, 10)
+        }
+        val photo = OutgoingAttachment("image/png") { ByteArray(18_000) }
+        val one = message().copy(attachments = listOf(photo))
+        val combined = one.copy(attachments = listOf(photo, photo))
+        val stack = mms(transport, fitter)
+        assertEquals(SendOutcome.Rejected(SendRejection.ATTACHMENT_TOO_LARGE), runBlocking { stack.send(combined) })
+        assertTrue(transport.sends.isEmpty())
+        assertTrue(runBlocking { stack.send(one) } is SendOutcome.Sent)
+    }
 
     @Test
     fun theAttachmentBudgetHasOneOwner() {
@@ -195,7 +208,8 @@ class MmsFacadeTest {
         val outcome = runBlocking { mms(fitter = fitter).send(message()) }
 
         assertEquals(SendOutcome.Rejected(SendRejection.TOO_LARGE), outcome)
-        assertEquals(1, store.deletes.size)
+        assertTrue(store.persists.isEmpty())
+        assertTrue(store.deletes.isEmpty())
         assertTrue(store.moves.isEmpty())
     }
 
