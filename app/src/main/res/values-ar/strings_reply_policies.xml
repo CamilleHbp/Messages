@@ -1,0 +1,5 @@
+<resources>
+    <string name="return_archived_reply">إعادة المحادثات المؤرشفة إلى البريد الوارد عند تلقي رد جديد</string>
+    <string name="long_text_mms">إرسال النصوص الطويلة كرسائل وسائط متعددة في المحادثات الفردية</string>
+    <string name="send_as_mms">إرسال كرسالة وسائط متعددة</string>
+</resources>

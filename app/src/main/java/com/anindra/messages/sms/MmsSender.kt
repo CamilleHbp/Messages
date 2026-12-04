@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.util.Log
 import com.anindra.messages.MessagesApplication
+import com.anindra.messages.data.OutgoingVideo
 import com.anindra.messages.data.MmsSupport
 import com.anindra.messages.mms.OutgoingAttachment
 import com.anindra.messages.mms.OutgoingMessage
@@ -53,16 +54,23 @@ internal object MmsSender {
             TAG, "sendMms start id=$messageId sub=$subscriptionId addrs=${addresses.size} " +
                 "media=${media.firstOrNull()} parts=${media.size} cap=${maxSize}B"
         )
+        if (media.any { OutgoingVideo.isComposerVideo(it.toString()) } &&
+            OutgoingVideo.remaining(app, subscriptionId, caption, media, adding = false) < 0) {
+            return SendOutcome.Rejected(com.anindra.messages.mms.SendRejection.ATTACHMENT_TOO_LARGE)
+        }
         val attachments = media.map { uri ->
             val mime = MmsSupport.defaultAttachmentMime(
                 runCatching { app.contentResolver.getType(uri) }.getOrNull(), uri.toString()
             )
-            val size = if (media.size > 1) runCatching {
+            val size = if (media.size > 1 || mime.startsWith("video/")) runCatching {
                 val column = android.provider.OpenableColumns.SIZE
                 app.contentResolver.query(uri, arrayOf(column), null, null, null)?.use { cursor ->
                     if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0).takeIf { it >= 0 } else null
                 }
             }.getOrNull() else null
+            if (mime.startsWith("video/") && size != null && size > maxSize) {
+                return SendOutcome.Rejected(com.anindra.messages.mms.SendRejection.ATTACHMENT_TOO_LARGE)
+            }
             OutgoingAttachment(mime, estimatedBytes = size) {
                 try {
                     app.contentResolver.openInputStream(uri)?.use {

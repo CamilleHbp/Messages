@@ -1,0 +1,5 @@
+<resources>
+    <string name="return_archived_reply">收到新回复时将已归档的对话移回收件箱</string>
+    <string name="long_text_mms">在单人对话中以彩信发送长文本</string>
+    <string name="send_as_mms">以彩信发送</string>
+</resources>

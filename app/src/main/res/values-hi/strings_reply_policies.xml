@@ -1,0 +1,5 @@
+<resources>
+    <string name="return_archived_reply">नया जवाब आने पर संग्रहित चैट को इनबॉक्स में वापस लाएँ</string>
+    <string name="long_text_mms">व्यक्तिगत चैट में लंबे संदेश MMS के रूप में भेजें</string>
+    <string name="send_as_mms">MMS के रूप में भेजें</string>
+</resources>

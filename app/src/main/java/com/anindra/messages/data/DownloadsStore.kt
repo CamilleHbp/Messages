@@ -35,7 +35,7 @@ object DownloadsStore {
         val resolver = context.contentResolver
         var pending: android.net.Uri? = null
         return try {
-            val mime = resolver.getType(source)?.substringBefore(';')?.takeIf { it.startsWith("$kind/") }
+            val mime = (BackupPhotos.restoredMime(context, source) ?: resolver.getType(source))?.substringBefore(';')?.takeIf { it.startsWith("$kind/") }
                 ?: resolver.query(source, arrayOf("ct"), null, null, null)?.use {
                     if (it.moveToFirst()) it.getString(0)?.let(MmsSupport::mime) else null
                 }?.takeIf { it.startsWith("$kind/") } ?: return false

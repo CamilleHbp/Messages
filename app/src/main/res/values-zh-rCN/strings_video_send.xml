@@ -1,0 +1,4 @@
+<resources>
+    <string name="video_remove">移除视频</string>
+    <string name="video_over_sim_limit">此视频超出所选 SIM 卡的彩信大小限制。请选择较短的视频或移除其他附件。</string>
+</resources>

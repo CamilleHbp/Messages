@@ -69,8 +69,7 @@ internal fun RichAttachment(part: RichPart, allowContactInsert: Boolean = true) 
                         if (it.moveToFirst()) it.getString(0)?.takeIf(String::isNotBlank) else null
                     } else null
                     if (inline != null && inline.length <= ContactCard.MAX_BYTES) {
-                        val decoded = inline.toByteArray(Charsets.ISO_8859_1).toString(Charsets.UTF_8)
-                        ContactCard.parse(if ('\uFFFD' in decoded || inline.any { it.code > 255 }) inline else decoded)
+                        ContactCard.parse(ContactCard.inlineText(inline))
                     } else context.contentResolver.openInputStream(uri)?.use { stream ->
                         val bytes = com.anindra.messages.mms.fit.AttachmentReader.readBounded(stream, ContactCard.MAX_BYTES.toLong())
                         bytes?.let { ContactCard.parse(it.toString(Charsets.UTF_8)) }

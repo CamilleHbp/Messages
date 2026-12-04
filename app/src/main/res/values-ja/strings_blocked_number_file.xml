@@ -1,0 +1,5 @@
+<resources>
+    <string name="number_file_added">追加したブロック番号：%1$d 件</string>
+    <string name="number_file_saved">ブロックした番号を保存しました</string>
+    <string name="number_file_failed">ブロックした番号の一覧を読み書きできませんでした</string>
+</resources>

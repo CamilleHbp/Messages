@@ -1,0 +1,4 @@
+<resources>
+    <string name="video_remove">إزالة الفيديو</string>
+    <string name="video_over_sim_limit">يتجاوز هذا الفيديو حد رسائل الوسائط المتعددة لشريحة SIM المحددة. اختر مقطعًا أقصر أو أزل مرفقًا آخر.</string>
+</resources>

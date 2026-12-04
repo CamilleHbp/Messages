@@ -114,6 +114,18 @@ onOpenAccessibility: () -> Unit = {},
                 )
                 SettingsRow(
                     position = RowPosition.MIDDLE,
+                    title = stringResource(R.string.return_archived_reply),
+                    checked = vm.settings.returnArchivedOnReply,
+                    onChecked = { vm.settings.returnArchivedOnReply = it }
+                )
+                SettingsRow(
+                    position = RowPosition.MIDDLE,
+                    title = stringResource(R.string.long_text_mms),
+                    checked = vm.settings.longTextMms,
+                    onChecked = { vm.settings.longTextMms = it }
+                )
+                SettingsRow(
+                    position = RowPosition.MIDDLE,
                     title = stringResource(R.string.screen_unknown_senders),
                     subtitle = stringResource(R.string.screen_unknown_senders_summary),
                     checked = vm.settings.screenUnknownSenders,

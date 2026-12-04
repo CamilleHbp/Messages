@@ -144,6 +144,8 @@ fun SettingsScreen(
     var pinned by remember(revision) { mutableStateOf(vm.settings.pinnedEnabled) }
     var archiving by remember(revision) { mutableStateOf(vm.settings.archivingEnabled) }
     var swipeActions by remember(revision) { mutableStateOf(vm.settings.swipeActionsEnabled) }
+    var showBlocked by remember { mutableStateOf(false) }
+    val blockedNumbers by remember(vm) { vm.blockedNumbers() }.collectAsState(initial = emptyList())
     var blocking by remember(revision) { mutableStateOf(vm.settings.blockingEnabled) }
     val privacyMode by remember(revision) { mutableStateOf(vm.settings.privacyModeEnabled) }
     var forwarding by remember(revision) { mutableStateOf(vm.settings.forwardingEnabled) }
@@ -499,6 +501,11 @@ fun SettingsScreen(
                     onChecked = { blocking = it; vm.settings.blockingEnabled = it }
                 )
                 SettingsRow(
+                    title = stringResource(R.string.settings_blocked_numbers_title),
+                    subtitle = stringResource(R.string.settings_blocked_numbers_count, blockedNumbers.size),
+                    onClick = { showBlocked = true }
+                )
+                SettingsRow(
                     title = stringResource(R.string.settings_trash_title),
                     subtitle = stringResource(R.string.settings_trash_subtitle),
                     onClick = onOpenTrash
@@ -600,6 +607,10 @@ fun SettingsScreen(
                 TextButton(onClick = { themeDialog = false }) { Text(stringResource(R.string.common_cancel)) }
             }
         )
+    }
+
+    if (showBlocked) {
+        com.anindra.messages.ui.BlockedNumbersDialog(blockedNumbers, vm::importBlockedNumbers, vm::unblockNumber) { showBlocked = false }
     }
 
     if (soundDialog) {

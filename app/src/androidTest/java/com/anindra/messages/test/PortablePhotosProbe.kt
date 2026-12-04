@@ -47,6 +47,10 @@ class PortablePhotosProbe(private val marker: String) {
                     out.toByteArray()
                 }
             }
+            val rich = marker.startsWith("portable-rich")
+            val audio = ctx.resources.openRawResource(com.anindra.messages.R.raw.silent).use { it.readBytes() }
+            val video = instrumentation.context.assets.open("backup-video.mp4").use { it.readBytes() }
+            val card = com.anindra.messages.data.ContactCard("Zoé", listOf("+12025550000"))
             val source = Repository(src)
             val resolver = ctx.contentResolver
             val row = requireNotNull(resolver.insert(Telephony.Mms.Inbox.CONTENT_URI, ContentValues().apply {
@@ -61,6 +65,17 @@ class PortablePhotosProbe(private val marker: String) {
                 resolver.openOutputStream(part)!!.use { it.write(bytes) }
                 ContentUris.parseId(part)
             }
+            fun addPart(mime: String, data: ByteArray, inline: Boolean = false): Uri {
+                val part = requireNotNull(resolver.insert(Uri.parse("content://mms/$id/part"), ContentValues().apply {
+                    put("ct", mime)
+                    if (inline) put("text", data.toString(Charsets.UTF_8))
+                }))
+                if (!inline) resolver.openOutputStream(part)!!.use { it.write(data) }
+                return part
+            }
+            val audioUri = if (rich) addPart("audio/wav", audio) else null
+            val videoUri = if (rich) addPart("video/mp4", video) else null
+            val cardUri = if (rich) addPart("text/x-vcard", card.encode().toByteArray(), inline = true) else null
             Db(src).use { helper ->
                 val db = helper.writableDatabase
                 db.execSQL("INSERT INTO conversations(id,address,name) VALUES(1,'+12025550174',?)", arrayOf(marker))
@@ -70,8 +85,9 @@ class PortablePhotosProbe(private val marker: String) {
                 db.execSQL("INSERT INTO conversation_recipients VALUES(1,'+12025550174'),(2,'+12025550174'),(2,'+12025550176')")
                 db.execSQL("INSERT INTO messages(id,conversation_id,body,timestamp,is_me,status,media_type,media_uri,transport,sys_id,photo_part_ids) VALUES(1,1,?,1001,0,'received','image',?,'mms',?,?)",
                     arrayOf(marker, "content://mms/part/${ids.first()}", id, ids.joinToString(",")))
-                if (db.rawQuery("SELECT * FROM messages LIMIT 0", null).use { it.getColumnIndex("audio_part_ids") >= 0 }) {
-                    db.execSQL("UPDATE messages SET audio_part_ids='7,23' WHERE id=1")
+                if (rich) {
+                    db.execSQL("UPDATE messages SET audio_part_ids=?, rich_parts=? WHERE id=1",
+                        arrayOf(ContentUris.parseId(requireNotNull(audioUri)).toString(), "video|$videoUri\ncontact|$cardUri"))
                 }
             }
             val files = MediaStore.Files.getContentUri("external")
@@ -105,6 +121,26 @@ class PortablePhotosProbe(private val marker: String) {
                     check(bytes != null && bytes.contentEquals(content[i])) { "missing or changed restored photo ${i + 1} ($mode)" }
                 }
                 check(msg.audioPartIds.isEmpty()) { "Foreign audio references retained" }
+                if (rich) {
+                    val restored = msg.richParts.associate { it.kind to Uri.parse(it.uri) }
+                    check(restored.keys == setOf("video", "audio", "contact")) { "Missing restored attachments ($mode): ${restored.keys}" }
+                    for ((kind, original) in listOf("video" to video, "audio" to audio)) {
+                        val uri = restored.getValue(kind)
+                        check(uri.authority == "${ctx.packageName}.fileprovider")
+                        check(resolver.openInputStream(uri)!!.use { it.readBytes() }.contentEquals(original))
+                        android.media.MediaPlayer().apply {
+                            try { setDataSource(ctx, uri); prepare(); check(duration > 0); start() } finally { release() }
+                        }
+                    }
+                    val cards = resolver.openInputStream(restored.getValue("contact"))!!.bufferedReader().use {
+                        com.anindra.messages.data.ContactCard.parse(it.readText())
+                    }
+                    check(cards.single() == card) { "Restored card differs: $cards" }
+                    if (mode == ImportMode.MERGE) {
+                        val repeat = repo.importDatabase(dst, backup, "1234", mode)
+                        check(repeat is Repository.ImportResult.Success && repeat.merged == 0) { "Repeat merged duplicate: $repeat" }
+                    }
+                }
                 Db(dst).use { helper ->
                     val groups = helper.readableDatabase.rawQuery(
                         """SELECT c.group_mms, COUNT(r.address) FROM conversations c
@@ -114,6 +150,37 @@ class PortablePhotosProbe(private val marker: String) {
                         val members = buildList { while (it.moveToNext()) add(it.getInt(0) to it.getInt(1)) }
                         restoredGroups += mode to members
                     }
+                }
+            }
+
+            if (rich) {
+                val corrupt = File(root, "missing-audio.sqlite")
+                resolver.openInputStream(backups.first())!!.use { input -> corrupt.outputStream().use { input.copyTo(it) } }
+                android.database.sqlite.SQLiteDatabase.openDatabase(corrupt.path, null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE).use {
+                    it.execSQL("DELETE FROM backup_photos WHERE kind='audio'")
+                }
+                val existing = Sandbox(ctx, File(root, "$marker-dst0"))
+                val existingRepo = Repository(existing)
+                val brokenUri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", corrupt)
+                check(existingRepo.importDatabase(existing, brokenUri, null, ImportMode.REPLACE) is Repository.ImportResult.Error)
+                check(runBlocking { existingRepo.messageByIdSuspend(1) }?.richParts?.size == 3)
+                val legacy = File(root, "old-photo-format.sqlite")
+                resolver.openInputStream(backups.first())!!.use { input -> legacy.outputStream().use { input.copyTo(it) } }
+                android.database.sqlite.SQLiteDatabase.openDatabase(legacy.path, null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE).use { db ->
+                    db.execSQL("DELETE FROM backup_photo_chunks WHERE position>=2")
+                    db.execSQL("ALTER TABLE backup_photos RENAME TO new_parts")
+                    db.execSQL("CREATE TABLE backup_photos AS SELECT message_id,position,mime,digest FROM new_parts WHERE kind='image'")
+                    db.execSQL("DROP TABLE new_parts")
+                }
+                val dst = Sandbox(ctx, File(root, "$marker-legacy"))
+                val repo = Repository(dst)
+                Db(dst).use { it.writableDatabase }
+                val legacyUri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", legacy)
+                val result = repo.importDatabase(dst, legacyUri, null, ImportMode.REPLACE)
+                check(result is Repository.ImportResult.Success) { "Legacy photo backup failed: $result" }
+                val msg = runBlocking { repo.messageByIdSuspend(1) }!!
+                check(msg.photoUris.size == 2 && msg.richParts.isEmpty() && msg.audioPartIds.isEmpty()) {
+                    "Legacy photo-only backup kept foreign attachment references"
                 }
             }
 

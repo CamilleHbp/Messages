@@ -14,4 +14,9 @@
     <instrumentation
         android:name="com.anindra.messages.test.KeywordTransferProbe"
         android:targetPackage="com.anindra.messages" />
+    <instrumentation
+        android:name="com.anindra.messages.test.PortableAttachmentsProbe"
+        android:targetPackage="com.anindra.messages" />
+    <instrumentation android:name="com.anindra.messages.test.ReplyPoliciesProbe" android:targetPackage="com.anindra.messages" />
+    <instrumentation android:name="com.anindra.messages.test.BlockedNumberFileProbe" android:targetPackage="com.anindra.messages" />
 </manifest>

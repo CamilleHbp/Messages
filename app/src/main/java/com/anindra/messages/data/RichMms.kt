@@ -2,6 +2,7 @@ package com.anindra.messages.data
 
 data class RichPart(val kind: String, val uri: String) {
     companion object {
+        const val AUDIO = "audio"
         const val CARD = "contact"
         const val VIDEO = "video"
 
@@ -11,7 +12,7 @@ data class RichPart(val kind: String, val uri: String) {
         fun decode(encoded: String?) = encoded.orEmpty().lineSequence().mapNotNull { line ->
             val kind = line.substringBefore('|')
             val uri = line.substringAfter('|', "")
-            if ((kind == CARD || kind == VIDEO) && uri.startsWith("content://")) RichPart(kind, uri) else null
+            if ((kind == CARD || kind == VIDEO || kind == AUDIO) && uri.startsWith("content://")) RichPart(kind, uri) else null
         }.toList()
     }
 }

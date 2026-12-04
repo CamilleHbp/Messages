@@ -342,7 +342,7 @@ private fun GroupSendActionsPreview() {
 @PreviewLightDark
 @Composable
 private fun AudioAttachmentPreview() {
-    MessagesTheme { com.anindra.messages.ui.AudioAttachment(1L, 1) }
+    MessagesTheme { com.anindra.messages.ui.AudioAttachment("content://mms/part/1", 1) }
 }
 
 @androidx.compose.ui.tooling.preview.Preview

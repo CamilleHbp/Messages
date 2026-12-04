@@ -1,0 +1,5 @@
+<resources>
+    <string name="return_archived_reply">Return archived chats to the inbox on a new reply</string>
+    <string name="long_text_mms">Send long texts as MMS in one-to-one chats</string>
+    <string name="send_as_mms">Send as MMS</string>
+</resources>

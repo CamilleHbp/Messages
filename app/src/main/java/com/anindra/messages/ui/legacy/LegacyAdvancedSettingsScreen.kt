@@ -232,6 +232,18 @@ fun AdvancedSettingsScreen(
                     }
                 )
                 SettingsRow(
+                    title = stringResource(R.string.return_archived_reply),
+                    subtitle = null,
+                    checked = vm.settings.returnArchivedOnReply,
+                    onChecked = { vm.settings.returnArchivedOnReply = it }
+                )
+                SettingsRow(
+                    title = stringResource(R.string.long_text_mms),
+                    subtitle = null,
+                    checked = vm.settings.longTextMms,
+                    onChecked = { vm.settings.longTextMms = it }
+                )
+                SettingsRow(
                     title = stringResource(R.string.screen_unknown_senders),
                     subtitle = stringResource(R.string.screen_unknown_senders_summary),
                     checked = vm.settings.screenUnknownSenders,

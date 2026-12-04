@@ -1,0 +1,5 @@
+<resources>
+    <string name="number_file_added">已添加的屏蔽号码：%1$d</string>
+    <string name="number_file_saved">已保存屏蔽号码</string>
+    <string name="number_file_failed">无法读取或写入屏蔽号码列表</string>
+</resources>

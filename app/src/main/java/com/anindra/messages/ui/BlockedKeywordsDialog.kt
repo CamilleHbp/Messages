@@ -1,18 +1,6 @@
 package com.anindra.messages.ui
 
-import android.content.Context
-import android.net.Uri
-import android.provider.OpenableColumns
-import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.platform.LocalContext
-import com.anindra.messages.data.KeywordTransfer
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import com.anindra.messages.data.BlockedListFile
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -63,47 +51,6 @@ fun BlockedKeywordsDialog(
     onDismiss: () -> Unit
 ) {
     var input by remember { mutableStateOf("") }
-
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var transferring by remember { mutableStateOf(false) }
-    fun reportFailure() = Toast.makeText(context, R.string.keyword_file_failed, Toast.LENGTH_LONG).show()
-
-    fun transfer(work: suspend () -> String) {
-        scope.launch {
-            transferring = true
-            try {
-                Toast.makeText(context, work(), Toast.LENGTH_SHORT).show()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                reportFailure()
-            } finally {
-                transferring = false
-            }
-        }
-    }
-
-    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) transfer {
-            val imported = withContext(Dispatchers.IO) {
-                val json = context.isJsonKeywordFile(uri)
-                requireNotNull(context.contentResolver.openInputStream(uri)).use { KeywordTransfer.read(it, json) }
-            }
-            context.getString(R.string.keyword_file_added, onImport(imported))
-        }
-    }
-    fun write(uri: Uri?, json: Boolean) {
-        if (uri != null) transfer {
-            withContext(Dispatchers.IO) {
-                val encoded = KeywordTransfer.encode(keywords, json)
-                requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { it.write(encoded) }
-            }
-            context.getString(R.string.keyword_file_saved)
-        }
-    }
-    val saveText = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { write(it, false) }
-    val saveJson = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { write(it, true) }
 
     fun submit() {
         val keyword = input.trim()
@@ -160,18 +107,11 @@ fun BlockedKeywordsDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(12.dp))
-                Row(Modifier.fillMaxWidth()) {
-                    TextButton(enabled = !transferring, onClick = {
-                        try { open.launch(arrayOf("text/plain", "application/json")) }
-                        catch (_: android.content.ActivityNotFoundException) { reportFailure() }
-                    }) { Text(stringResource(R.string.transfer_log_import)) }
-                    TextButton(enabled = !transferring && keywords.isNotEmpty(), onClick = {
-                        try {
-                            if (KeywordTransfer.requiresJson(keywords)) saveJson.launch("blocked-keywords.json")
-                            else saveText.launch("blocked-keywords.txt")
-                        } catch (_: android.content.ActivityNotFoundException) { reportFailure() }
-                    }) { Text(stringResource(R.string.transfer_log_export)) }
-                }
+                BlockedListFileActions(
+                    values = keywords, fileName = "blocked-keywords", read = BlockedListFile::read,
+                    onImport = onImport, added = R.string.keyword_file_added, saved = R.string.keyword_file_saved,
+                    failed = R.string.keyword_file_failed
+                )
                 if (keywords.isEmpty()) {
                     Column(
                         modifier = Modifier
@@ -235,11 +175,4 @@ fun BlockedKeywordsDialog(
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_close)) }
         }
     )
-}
-
-private fun Context.isJsonKeywordFile(uri: Uri): Boolean {
-    if (contentResolver.getType(uri) == "application/json") return true
-    return contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
-        it.moveToFirst() && it.getString(0).orEmpty().endsWith(".json", ignoreCase = true)
-    } == true
 }

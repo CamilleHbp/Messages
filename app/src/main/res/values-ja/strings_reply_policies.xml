@@ -1,0 +1,5 @@
+<resources>
+    <string name="return_archived_reply">返信が届いたらアーカイブした会話を受信トレイに戻す</string>
+    <string name="long_text_mms">個別チャットの長文を MMS で送信</string>
+    <string name="send_as_mms">MMS で送信</string>
+</resources>

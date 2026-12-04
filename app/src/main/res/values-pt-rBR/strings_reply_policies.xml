@@ -1,0 +1,5 @@
+<resources>
+    <string name="return_archived_reply">Retornar conversas arquivadas à caixa de entrada ao receber uma resposta</string>
+    <string name="long_text_mms">Enviar textos longos como MMS em conversas individuais</string>
+    <string name="send_as_mms">Enviar como MMS</string>
+</resources>

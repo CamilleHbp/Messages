@@ -1,0 +1,5 @@
+<resources>
+    <string name="return_archived_reply">Remettre les discussions archivées dans la boîte de réception à la prochaine réponse</string>
+    <string name="long_text_mms">Envoyer les longs messages individuels par MMS</string>
+    <string name="send_as_mms">Envoyer par MMS</string>
+</resources>

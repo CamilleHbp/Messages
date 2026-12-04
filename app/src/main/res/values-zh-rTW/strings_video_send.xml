@@ -1,0 +1,4 @@
+<resources>
+    <string name="video_remove">移除影片</string>
+    <string name="video_over_sim_limit">此影片超過所選 SIM 卡的多媒體簡訊大小限制。請選擇較短的影片或移除其他附件。</string>
+</resources>

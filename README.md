@@ -83,6 +83,8 @@ Picture MMS submission follows [Fossify Messages](https://github.com/FossifyOrg/
 
 Per-chat notification sounds, unknown-sender screening, chat transcripts, blocked-keyword file exchange, and chosen-chat shortcuts were inspired by [Fossify Messages](https://github.com/FossifyOrg/Messages/tree/314d2322498ecb1c0c3b7223b8aa61901a251a80).
 
+The portable MMS attachment backups, outgoing video picker, blocked-number file exchange, archive reply preference, and optional long-text MMS delivery draw on [Fossify Messages](https://github.com/FossifyOrg/Messages/tree/314d2322498ecb1c0c3b7223b8aa61901a251a80). The blocked-number text format is compatible with the [Fossify Commons importer](https://github.com/FossifyOrg/Commons/blob/0494b50f8330549aaf5d369c609467109992294c/commons/src/main/kotlin/org/fossify/commons/helpers/BlockedNumbersImporter.kt).
+
 ## License
 
 This project is licensed under the GNU General Public License v3.0 - see the [LICENSE](LICENSE) file for details.

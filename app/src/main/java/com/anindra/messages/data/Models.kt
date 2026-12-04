@@ -55,9 +55,12 @@ data class Message(
         else -> emptyList()
     }
 
+    val audioUris: List<String> get() = richParts.filter { it.kind == RichPart.AUDIO }.map { it.uri }
+        .ifEmpty { audioPartIds.map { "content://mms/part/$it" } }
+
     val canRetrySmallerPhotos: Boolean get() = isMe && status == "failed" && mediaType == "image" &&
         photoUris.isNotEmpty() && richParts.isEmpty() && smsError != MmsSupport.NO_ELIGIBLE_RECIPIENTS && smsError != MmsSupport.UNKNOWN_RECIPIENTS
-    val outgoingMediaUris: List<String> get() = photoUris + richParts.filter { it.kind == RichPart.CARD }.map { it.uri }
+    val outgoingMediaUris: List<String> get() = photoUris + richParts.filter { it.kind == RichPart.CARD || it.kind == RichPart.VIDEO }.map { it.uri }
 
     val hasGroupSendResults: Boolean get() = recipientSends.any { !it.direct }
 

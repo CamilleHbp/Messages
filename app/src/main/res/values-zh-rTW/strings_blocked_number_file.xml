@@ -1,0 +1,5 @@
+<resources>
+    <string name="number_file_added">已加入的封鎖號碼：%1$d</string>
+    <string name="number_file_saved">已儲存封鎖號碼</string>
+    <string name="number_file_failed">無法讀取或寫入封鎖號碼清單</string>
+</resources>

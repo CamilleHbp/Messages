@@ -1,0 +1,5 @@
+<resources>
+    <string name="number_file_added">जोड़े गए ब्लॉक किए गए नंबर: %1$d</string>
+    <string name="number_file_saved">ब्लॉक किए गए नंबर सहेजे गए</string>
+    <string name="number_file_failed">ब्लॉक किए गए नंबरों की सूची पढ़ी या लिखी नहीं जा सकी</string>
+</resources>
