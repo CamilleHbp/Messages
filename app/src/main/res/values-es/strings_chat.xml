@@ -131,4 +131,6 @@
     <string name="sms_unknown_recovery">No se ha enviado. Comprueba el número y la cobertura y vuelve a intentarlo.</string>
     <string name="message_awaiting_delivery">Esperando el informe de entrega</string>
     <string name="mms_no_eligible_recipients">Ningún destinatario desbloqueado puede recibir esta imagen.</string>
+    <string name="sms_segment_count">Partes del SMS · %1$d</string>
+    <string name="mms_download_waiting">Hay que volver a intentar la descarga del MMS.</string>
 </resources>

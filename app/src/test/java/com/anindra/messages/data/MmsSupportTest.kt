@@ -141,9 +141,10 @@ class MmsSupportTest {
             MmsSupport.Part(5, "video/mp4")
         ))
         assertEquals(3L, content.imageId)
-        assertEquals(2, content.omittedParts)
+        assertEquals(listOf(3L, 4L), content.imageIds)
+        assertEquals(1, content.omittedParts)
         assertTrue(content.body.startsWith("Caption\n"))
-        assertTrue(content.body.contains("2 additional/unsupported"))
+        assertTrue(content.body.contains("1 additional/unsupported"))
     }
 
     @Test

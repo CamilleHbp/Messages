@@ -131,4 +131,6 @@
     <string name="sms_unknown_recovery">Nie wysłano. Sprawdź numer i zasięg sieci komórkowej, a następnie spróbuj ponownie.</string>
     <string name="message_awaiting_delivery">Oczekiwanie na raport doręczenia</string>
     <string name="mms_no_eligible_recipients">Żaden niezablokowany odbiorca nie może otrzymać tego zdjęcia.</string>
+    <string name="sms_segment_count">Części SMS · %1$d</string>
+    <string name="mms_download_waiting">Pobieranie MMS-a wymaga ponowienia.</string>
 </resources>

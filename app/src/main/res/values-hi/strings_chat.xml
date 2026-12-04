@@ -131,4 +131,6 @@
     <string name="sms_unknown_recovery">मैसेज नहीं भेजा गया। नंबर और मोबाइल नेटवर्क जाँचकर फिर कोशिश करें।</string>
     <string name="message_awaiting_delivery">डिलीवरी रिपोर्ट की प्रतीक्षा है</string>
     <string name="mms_no_eligible_recipients">इस तस्वीर को पाने के लिए कोई अनब्लॉक किया गया प्राप्तकर्ता नहीं है।</string>
+    <string name="sms_segment_count">SMS खंड · %1$d</string>
+    <string name="mms_download_waiting">MMS फिर से डाउनलोड करने की ज़रूरत है।</string>
 </resources>

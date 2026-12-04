@@ -131,4 +131,6 @@
     <string name="sms_unknown_recovery">لم تُرسل الرسالة. تحقّق من الرقم ومن تغطية الشبكة ثم حاول مجددًا.</string>
     <string name="message_awaiting_delivery">بانتظار تقرير التسليم</string>
     <string name="mms_no_eligible_recipients">لا يوجد مستلم غير محظور يمكنه تلقي هذه الصورة.</string>
+    <string name="sms_segment_count">أجزاء الرسالة القصيرة · %1$d</string>
+    <string name="mms_download_waiting">يجب إعادة محاولة تنزيل رسالة الوسائط المتعددة.</string>
 </resources>

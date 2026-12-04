@@ -27,12 +27,12 @@ class MmsDownloadReceiver : BroadcastReceiver() {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 MmsDownloader.onComplete(
-                    context.applicationContext, uri, resultCode, httpStatus, subscriptionId,
+                    context.applicationContext, uri, resultCode, httpStatus, subscriptionId, intent.getStringExtra("mms_attempt"),
                 )
                 if (resultCode != android.app.Activity.RESULT_OK) return@launch
                 val repo = (context.applicationContext as com.anindra.messages.MessagesApplication).repository
                 for (mms in repo.importDownloadedMms()) {
-                    NotificationHelper.show(context, mms.address, mms.body, mms.imageUri, mms.conversationId)
+                    NotificationHelper.show(context, mms.address, mms.body, mms.conversationId, mms.messageId, mms.subscriptionId, mms.imageUri)
                 }
             } catch (t: Throwable) {
                 Log.w("MmsDownload", "import after download failed: ${t.message}")

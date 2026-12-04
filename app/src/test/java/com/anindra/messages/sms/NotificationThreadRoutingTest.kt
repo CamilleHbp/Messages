@@ -10,8 +10,8 @@ class NotificationThreadRoutingTest {
 
     @Test fun incomingMessagesCarryTheirStoredThreadThroughNotificationActions() {
         val sms = source("sms/SmsReceiver")
-        assertTrue(sms.contains("val conversationId = repo.receiveMessage("))
-        assertTrue(sms.contains("NotificationHelper.show(context, address, body, conversationId = conversationId)"))
+        assertTrue(sms.contains("val (conversationId, messageId) = repo.receiveMessage("))
+        assertTrue(sms.contains("NotificationHelper.show(context, address, body, conversationId, messageId, subId)"))
         val helper = source("sms/SmsSupport")
         for (intent in listOf("tapIntent", "replyData", "markReadData", "deleteData")) {
             assertTrue(intent, helper.contains("$intent.putExtra(EXTRA_CONVERSATION_ID, convoId)"))

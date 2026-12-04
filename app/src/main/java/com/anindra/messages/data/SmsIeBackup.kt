@@ -226,7 +226,7 @@ object LegacyBackupSchema {
      * The order matters: the caller reads these positionally and the original
      * query put transport last, so the order here is locked, sub_id, transport.
      */
-    private val OPTIONAL = listOf("locked" to "0", "sub_id" to "-1", "transport" to "'sms'")
+    private val OPTIONAL = listOf("locked" to "0", "sub_id" to "-1", "transport" to "'sms'", "photo_part_ids" to "NULL")
 
     /** Always present, in the order the caller reads them. */
     private val REQUIRED =
@@ -271,4 +271,5 @@ object LegacyBackupSchema {
     const val LOCKED_INDEX = 9
     const val SUB_ID_INDEX = 10
     const val TRANSPORT_INDEX = 11
+    const val PHOTO_PART_IDS_INDEX = 12
 }

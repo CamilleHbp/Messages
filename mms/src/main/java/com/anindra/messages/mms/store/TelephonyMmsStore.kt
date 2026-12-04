@@ -55,16 +55,7 @@ class TelephonyMmsStore(
 
     private fun persistIn(pdu: Pdu, box: MmsBox, subscriptionId: Int): Uri? =
         guarded("persist", null) {
-            val values = ContentValues()
-            writeHeaders(values, pdu.headers)
-            // The header map carries the octet for reading back; the PDU's own field
-            // is what this row is, so it is written last and wins.
-            values.put(COLUMN_M_TYPE, pdu.messageType)
-            values.put(COLUMN_MESSAGE_BOX, box.value)
-            if (probe.supportsSubscriptionId() && subscriptionId != INVALID_SUBSCRIPTION_ID) {
-                values.put(COLUMN_SUB_ID, subscriptionId)
-            }
-            threadIdFor(pdu)?.let { values.put(COLUMN_THREAD_ID, it) }
+            val values = messageValues(pdu, box, subscriptionId)
 
             // Parts are written before the message row. The provider offers no
             // transaction, so the other order lets a concurrent reader see a message
@@ -101,6 +92,49 @@ class TelephonyMmsStore(
             persistAddresses(messageId, pdu)
             inserted
         }
+
+    private fun messageValues(pdu: Pdu, box: MmsBox, subscriptionId: Int): ContentValues {
+        val values = ContentValues()
+        writeHeaders(values, pdu.headers)
+        // The header map carries the octet for reading back; the PDU's own field
+        // is what this row is, so it is written last and wins.
+        values.put(COLUMN_M_TYPE, pdu.messageType)
+        values.put(COLUMN_MESSAGE_BOX, box.value)
+        if (probe.supportsSubscriptionId() && subscriptionId != INVALID_SUBSCRIPTION_ID) {
+            values.put(COLUMN_SUB_ID, subscriptionId)
+        }
+        threadIdFor(pdu)?.let { values.put(COLUMN_THREAD_ID, it) }
+        return values
+    }
+
+    /** The notification remains pending until every part and address is present. */
+    fun finishDownload(id: Long, pdu: Pdu, subscriptionId: Int): Boolean = guarded("finishDownload", false) {
+        val uri = uriWithId(MESSAGES_URI, id)
+        val type = resolver.query(uri, arrayOf(COLUMN_M_TYPE), null, null, null)?.use {
+            if (it.moveToFirst()) it.getInt(0) else null
+        }
+        if (type != MessageType.NOTIFICATION_IND || pdu.messageType != MessageType.RETRIEVE_CONF) return@guarded false
+        val parts = pdu.body?.parts().orEmpty()
+        resolver.delete(partsUri(id), null, null)
+        if (!parts.all { persistPart(it, id) }) return@guarded false
+        val addresses = addressesUri(id)
+        val replacements = listOf(HeaderField.FROM to listOfNotNull(pdu.from), HeaderField.TO to pdu.to,
+            HeaderField.CC to pdu.cc, HeaderField.BCC to pdu.bcc)
+        for ((kind, entries) in replacements) {
+            if (entries.isEmpty()) continue
+            val previous = resolver.query(addresses, arrayOf(BaseColumns._ID), "type=?",
+                arrayOf(kind.toString()), null)?.use { cursor ->
+                buildList<Long> { while (cursor.moveToNext()) add(cursor.getLong(0)) }
+            } ?: return@guarded false
+            // Insert first so a failed replacement cannot erase the original sender.
+            if (!entries.all { insertAddress(addresses, kind, it) }) return@guarded false
+            for (old in previous) resolver.delete(addresses, "_id=?", arrayOf(old.toString()))
+        }
+        val values = messageValues(pdu, MmsBox.INBOX, subscriptionId)
+        if (pdu.headers.longOrNull(HeaderField.MESSAGE_SIZE) == null)
+            values.put(COLUMN_MESSAGE_SIZE, parts.sumOf { it.data?.size?.toLong() ?: 0L })
+        resolver.update(uri, values, "$COLUMN_M_TYPE=?", arrayOf(MessageType.NOTIFICATION_IND.toString())) == 1
+    }
 
     override fun load(uri: Uri): Pdu? = guarded("load", null) {
         val messageId = uri.lastPathSegment?.toLongOrNull() ?: return@guarded null
@@ -437,12 +471,12 @@ class TelephonyMmsStore(
         true
     }
 
-    private fun insertAddress(uri: Uri, type: Int, value: EncodedStringValue) {
+    private fun insertAddress(uri: Uri, type: Int, value: EncodedStringValue): Boolean {
         val values = ContentValues(3)
         values.put(Addr.ADDRESS, value.textBytes.toProviderText())
         values.put(Addr.CHARSET, value.charsetMibEnum)
         values.put(Addr.TYPE, type)
-        resolver.insert(uri, values)
+        return resolver.insert(uri, values) != null
     }
 
     private fun readAddresses(messageId: Long, headers: PduHeaders) =

@@ -131,4 +131,6 @@
     <string name="sms_unknown_recovery">Not sent. Check the number and your mobile service, then retry.</string>
     <string name="message_awaiting_delivery">Awaiting delivery report</string>
     <string name="mms_no_eligible_recipients">No unblocked recipients can receive this picture.</string>
+    <string name="sms_segment_count">SMS parts · %1$d</string>
+    <string name="mms_download_waiting">MMS download needs another attempt.</string>
 </resources>

@@ -2,6 +2,9 @@ package com.anindra.messages.data
 
 import android.app.Activity
 import android.telephony.SmsManager
+import com.anindra.messages.mms.pdu.Pdu
+import com.anindra.messages.mms.pdu.HeaderField
+import com.anindra.messages.mms.pdu.MessageType
 
 /**
  * Failure classification and backoff for MMS transfers.
@@ -25,16 +28,26 @@ object MmsRetry {
     fun classify(resultCode: Int, httpStatus: Int = 0): Int = when (resultCode) {
         Activity.RESULT_OK -> SUCCEEDED
         SmsManager.MMS_ERROR_UNABLE_CONNECT_MMS,
+        SmsManager.MMS_ERROR_NO_DATA_NETWORK,
         SmsManager.MMS_ERROR_IO_ERROR,
         SmsManager.MMS_ERROR_RETRY -> AUTO_RETRY
         // A 404 means the carrier has already discarded the message; every other
         // HTTP failure is worth another attempt.
         SmsManager.MMS_ERROR_HTTP_FAILURE ->
-            if (httpStatus == HTTP_NOT_FOUND) NO_RETRY else AUTO_RETRY
+            if (httpStatus == HTTP_NOT_FOUND || httpStatus == 410) NO_RETRY else AUTO_RETRY
         SmsManager.MMS_ERROR_MMS_DISABLED_BY_CARRIER,
         SmsManager.MMS_ERROR_INVALID_SUBSCRIPTION_ID,
         SmsManager.MMS_ERROR_INACTIVE_SUBSCRIPTION -> NO_RETRY
         else -> MANUAL_RETRY
+    }
+
+    fun retrieveOutcome(pdu: Pdu?): Int {
+        if (pdu?.messageType != MessageType.RETRIEVE_CONF) return AUTO_RETRY
+        return when (pdu.retrieveStatus) {
+            null, HeaderField.RETRIEVE_STATUS_OK -> SUCCEEDED
+            in 0xE0..0xFF -> NO_RETRY
+            else -> AUTO_RETRY
+        }
     }
 
     /** Backoff for [attempts] already made, doubling and capped at [MAX_DELAY_MS]. */

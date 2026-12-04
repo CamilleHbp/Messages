@@ -12,7 +12,6 @@ import com.anindra.messages.mms.net.CarrierProfileStore
 import com.anindra.messages.mms.pdu.Pdu
 import com.anindra.messages.mms.spi.MmsDiagnostics
 import com.anindra.messages.mms.spi.MmsDownloadTarget
-import com.anindra.messages.mms.store.MmsStore
 import com.anindra.messages.mms.store.TelephonyMmsStore
 import com.anindra.messages.mms.transport.SmsManagerMmsPlatform
 import com.anindra.messages.mms.transport.SystemMmsTransport
@@ -76,7 +75,7 @@ internal object MmsFacade {
     /** The provider-backed MMS store, for code that handles a message without a send.
      *  [of] builds the same store, so both go through here: two constructions of
      *  it is two places to keep in step. */
-    fun store(context: Context): MmsStore {
+    fun store(context: Context): TelephonyMmsStore {
         val app = context.applicationContext
         return TelephonyMmsStore(
             resolver = app.contentResolver,

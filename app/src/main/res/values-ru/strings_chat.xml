@@ -131,4 +131,6 @@
     <string name="sms_unknown_recovery">Не отправлено. Проверьте номер и сигнал сети, затем повторите попытку.</string>
     <string name="message_awaiting_delivery">Ожидание отчёта о доставке</string>
     <string name="mms_no_eligible_recipients">Нет незаблокированных получателей, которым можно отправить это изображение.</string>
+    <string name="sms_segment_count">Части SMS · %1$d</string>
+    <string name="mms_download_waiting">Необходимо повторить загрузку MMS.</string>
 </resources>

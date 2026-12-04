@@ -33,7 +33,7 @@ class ImagePreviewWiringTest {
         val imageBranch = bubble.substringAfter("if (msg.mediaType == \"image\"")
         assertTrue(
             "the image branch must route its tap to onImageTap",
-            imageBranch.contains("onClick = { onImageTap(msg.mediaUri) }"),
+            imageBranch.contains("onClick = { onImageTap(uri) }"),
         )
     }
 

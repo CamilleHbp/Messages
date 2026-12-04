@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <instrumentation
+        android:name="com.anindra.messages.test.NotificationActionsProbe"
+        android:targetPackage="com.anindra.messages" />
+</manifest>
