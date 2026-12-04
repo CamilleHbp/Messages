@@ -48,7 +48,7 @@ internal class MmsProviderReader(private val resolver: ContentResolver) {
                         continue
                     }
                     val content = MmsSupport.content(parts(id))
-                    if (content.imageId == null && content.audioIds.isEmpty() && content.body.isBlank()) continue
+                    if (content.imageId == null && content.audioIds.isEmpty() && content.richParts.isEmpty() && content.body.isBlank()) continue
                     Message(id, address, timestamp, box == 2, cursor.getInt(5) != 0,
                         if (cursor.isNull(6)) -1 else cursor.getInt(6), content, MmsSupport.participants(headers), (peerCount ?: 0) > 1)
                 } catch (_: Exception) {

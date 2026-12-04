@@ -137,4 +137,22 @@
     <string name="audio_saved">Downloads/Messages에 오디오를 저장했습니다</string>
     <string name="audio_play_failed">오디오를 재생할 수 없습니다</string>
     <string name="audio_save_failed">오디오를 저장할 수 없습니다</string>
+    <string name="mms_failure_apn">MMS APN 설정을 확인하세요</string>
+    <string name="mms_failure_connect">MMS 서비스에 연결할 수 없습니다</string>
+    <string name="mms_failure_http">통신사가 HTTP 오류를 반환했습니다</string>
+    <string name="mms_failure_io">MMS 내용을 읽을 수 없습니다</string>
+    <string name="mms_failure_config">통신사의 MMS 설정을 사용할 수 없습니다</string>
+    <string name="mms_failure_network">모바일 데이터 연결이 없습니다</string>
+    <string name="mms_failure_sim">MMS에 사용할 활성 SIM을 선택하세요</string>
+    <string name="mms_failure_data">모바일 데이터가 꺼져 있습니다</string>
+    <string name="mms_failure_carrier">통신사가 MMS를 비활성화했습니다</string>
+    <string name="mms_failure_retry">MMS 서비스를 일시적으로 사용할 수 없습니다</string>
+    <string name="mms_failure_size">첨부 파일이 MMS 크기 제한을 초과합니다</string>
+    <string name="mms_failure_group">이 통신사는 그룹 MMS를 지원하지 않습니다</string>
+    <string name="review_members">받는 사람 %d명</string>
+    <string name="missing_review_photo">사진 %2$d장 중 %1$d번째 사진을 사용할 수 없습니다</string>
+    <string name="replace_review_photo">교체</string>
+    <string name="remove_review_photo">삭제</string>
+    <string name="review_sim_inactive">선택한 SIM이 더 이상 활성 상태가 아닙니다.</string>
+    <string name="review_missing_remaining">사용할 수 없는 사진: %d장</string>
 </resources>

@@ -137,4 +137,22 @@
     <string name="audio_saved">Audio guardado en Downloads/Messages</string>
     <string name="audio_play_failed">No se pudo reproducir el audio</string>
     <string name="audio_save_failed">No se pudo guardar el audio</string>
+    <string name="mms_failure_apn">Comprueba el APN de MMS</string>
+    <string name="mms_failure_connect">No se pudo contactar con el servicio MMS</string>
+    <string name="mms_failure_http">El operador devolvió un error HTTP</string>
+    <string name="mms_failure_io">No se pudo leer el contenido del MMS</string>
+    <string name="mms_failure_config">Los ajustes MMS del operador no están disponibles</string>
+    <string name="mms_failure_network">Sin conexión de datos móviles</string>
+    <string name="mms_failure_sim">Selecciona una SIM activa para MMS</string>
+    <string name="mms_failure_data">Los datos móviles están desactivados</string>
+    <string name="mms_failure_carrier">El operador ha desactivado los MMS</string>
+    <string name="mms_failure_retry">Servicio MMS no disponible temporalmente</string>
+    <string name="mms_failure_size">El adjunto supera el límite de tamaño de MMS</string>
+    <string name="mms_failure_group">El operador no admite MMS de grupo</string>
+    <string name="review_members">%d destinatarios</string>
+    <string name="missing_review_photo">La foto %1$d de %2$d no está disponible</string>
+    <string name="replace_review_photo">Reemplazar</string>
+    <string name="remove_review_photo">Quitar</string>
+    <string name="review_sim_inactive">La SIM seleccionada ya no está activa.</string>
+    <string name="review_missing_remaining">Fotos no disponibles: %d</string>
 </resources>

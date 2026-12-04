@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mms_contact_card">Wizytówka</string>
+    <string name="card_add">Dodaj do kontaktów</string>
+    <string name="card_remove">Usuń wizytówkę</string>
+    <string name="card_unavailable">Wizytówka niedostępna</string>
+    <string name="video_play">Odtwórz film</string>
+    <string name="video_pause">Wstrzymaj film</string>
+    <string name="video_resume">Wznów film</string>
+    <string name="video_save">Zapisz film</string>
+    <string name="video_saved">Zapisano film w Downloads/Messages</string>
+    <string name="video_save_failed">Nie udało się zapisać filmu</string>
+    <string name="video_failed">Nie udało się odtworzyć filmu</string>
+    <string name="video_message">Film</string>
+</resources>

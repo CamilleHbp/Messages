@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mms_contact_card">Tarjeta de contacto</string>
+    <string name="card_add">Añadir a contactos</string>
+    <string name="card_remove">Quitar tarjeta</string>
+    <string name="card_unavailable">Tarjeta de contacto no disponible</string>
+    <string name="video_play">Reproducir vídeo</string>
+    <string name="video_pause">Pausar vídeo</string>
+    <string name="video_resume">Reanudar vídeo</string>
+    <string name="video_save">Guardar vídeo</string>
+    <string name="video_saved">Vídeo guardado en Downloads/Messages</string>
+    <string name="video_save_failed">No se pudo guardar el vídeo</string>
+    <string name="video_failed">No se pudo reproducir el vídeo</string>
+    <string name="video_message">Vídeo</string>
+</resources>

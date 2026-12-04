@@ -615,7 +615,7 @@ private fun AttachSheetPreview() {
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.background)
         ) {
-            AttachSheet(onGallery = {}, onCamera = {}, onDismiss = {})
+            AttachSheet(onContact = {}, onGallery = {}, onCamera = {}, onDismiss = {})
         }
     }
 }

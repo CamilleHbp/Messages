@@ -1,0 +1,4 @@
+<resources>
+    <string name="sms_shorter_offer">%1$d SMS में भेजने योग्य बनाएँ</string>
+    <string name="sms_use_wording">यह टेक्स्ट इस्तेमाल करें</string>
+</resources>

@@ -126,6 +126,16 @@ class TelephonyMmsStoreTest {
     }
 
     @Test
+    fun unicodeContactCardIsAnAttachmentThatClientsCanOpen() {
+        val bytes = "BEGIN:VCARD\r\nFN:Chloé\r\nTEL:+33123\r\nEND:VCARD\r\n".toByteArray()
+        val body = PduBody().apply { add(PduPart().named("contact.vcf", "text/x-vcard", bytes)) }
+        store.persist(sendReq(body = body), MmsBox.INBOX, subscriptionId = 1)
+        val part = resolver.partsOf(1).single()
+        assertNull(part["text"])
+        assertArrayEquals(bytes, resolver.blobOf(part["_id"] as Long))
+    }
+
+    @Test
     fun smilSortsAheadOfTheStartPart() {
         val body = PduBody().apply {
             add(PduPart().named("photo.jpg", "image/jpeg", byteArrayOf(9)))

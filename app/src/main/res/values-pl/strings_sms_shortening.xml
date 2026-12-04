@@ -1,0 +1,4 @@
+<resources>
+    <string name="sms_shorter_offer">Skróć do %1$d SMS</string>
+    <string name="sms_use_wording">Użyj tego tekstu</string>
+</resources>

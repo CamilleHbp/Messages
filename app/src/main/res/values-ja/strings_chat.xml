@@ -137,4 +137,22 @@
     <string name="audio_saved">Downloads/Messages に音声を保存しました</string>
     <string name="audio_play_failed">音声を再生できませんでした</string>
     <string name="audio_save_failed">音声を保存できませんでした</string>
+    <string name="mms_failure_apn">MMS の APN 設定を確認してください</string>
+    <string name="mms_failure_connect">MMS サービスに接続できません</string>
+    <string name="mms_failure_http">通信事業者が HTTP エラーを返しました</string>
+    <string name="mms_failure_io">MMS の内容を読み取れません</string>
+    <string name="mms_failure_config">通信事業者の MMS 設定を取得できません</string>
+    <string name="mms_failure_network">モバイルデータ接続がありません</string>
+    <string name="mms_failure_sim">MMS に使用する有効な SIM を選択してください</string>
+    <string name="mms_failure_data">モバイルデータがオフです</string>
+    <string name="mms_failure_carrier">通信事業者が MMS を無効にしています</string>
+    <string name="mms_failure_retry">MMS サービスを一時的に利用できません</string>
+    <string name="mms_failure_size">添付ファイルが MMS のサイズ制限を超えています</string>
+    <string name="mms_failure_group">この通信事業者はグループ MMS に対応していません</string>
+    <string name="review_members">宛先 %d 件</string>
+    <string name="missing_review_photo">%2$d 枚中 %1$d 枚目の写真は利用できません</string>
+    <string name="replace_review_photo">置き換え</string>
+    <string name="remove_review_photo">削除</string>
+    <string name="review_sim_inactive">選択した SIM は無効です。</string>
+    <string name="review_missing_remaining">使用できない写真：%d 枚</string>
 </resources>

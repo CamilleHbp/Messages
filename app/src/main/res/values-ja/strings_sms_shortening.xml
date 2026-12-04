@@ -1,0 +1,4 @@
+<resources>
+    <string name="sms_shorter_offer">%1$d 通の SMS に短縮</string>
+    <string name="sms_use_wording">この文面を使う</string>
+</resources>

@@ -183,7 +183,7 @@ fun ScheduledMessagesScreen(
                         ScheduledRow(
                             address = sm.address,
                             label = labelFor(sm),
-                            body = sm.body,
+                            body = sm.previewText(LocalContext.current),
                             timestamp = sm.timestamp,
                             onOpenChat = { onOpenChat(sm.conversationId) },
                             onReschedule = { editing = sm },

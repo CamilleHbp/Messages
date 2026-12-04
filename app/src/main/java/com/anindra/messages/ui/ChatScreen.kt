@@ -1,5 +1,6 @@
 package com.anindra.messages.ui
 
+import com.anindra.messages.data.ReviewAvailability
 import com.anindra.messages.data.RecipientSend
 import com.anindra.messages.copyComposerAttachment
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -84,6 +85,7 @@ import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material.icons.rounded.Image
@@ -179,6 +181,8 @@ import com.anindra.messages.data.MessageLockCrypto
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -438,11 +442,12 @@ internal fun ChatBubble(
             Layout(
                 content = {
             Box {
-                if (!isLockedAndHidden && (msg.photoUris.isNotEmpty() || msg.audioPartIds.isNotEmpty())) {
+                if (!isLockedAndHidden && (msg.photoUris.isNotEmpty() || msg.audioPartIds.isNotEmpty() || msg.richParts.isNotEmpty())) {
                     Column(
                         horizontalAlignment = if (msg.isMe) Alignment.End else Alignment.Start,
                     ) {
-                        msg.audioPartIds.forEachIndexed { index, id -> key(id) { AudioAttachment(id, index + 1) } }
+                        msg.richParts.forEach { part -> key(part) { RichAttachment(part) } }
+                    msg.audioPartIds.forEachIndexed { index, id -> key(id) { AudioAttachment(id, index + 1) } }
                     val photos = msg.photoUris
                         photos.forEachIndexed { index, uri ->
                             ImageBubble(
@@ -814,7 +819,7 @@ fun ChatScreen(
     val pending = vm.pendingSend(conversationId)
     val sendCountdown = vm.sendCountdowns[conversationId] ?: 0
     val needsReview = pending?.state == ComposerState.REVIEW
-    var reviewDialog by remember(conversationId) { mutableStateOf(false) }
+    var reviewDialog by rememberSaveable(conversationId) { mutableStateOf(false) }
     val visibleMedia = pending?.media?.map(Uri::parse) ?: pendingMedia
     fun cancelDelayedSend() {
         val canceled = vm.cancelSend(conversationId) ?: return
@@ -892,6 +897,19 @@ fun ChatScreen(
         if (success) {
             cameraFileUri?.let { pendingMedia.add(it) }
             saveComposerDraft()
+        }
+    }
+
+    val contactLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val uri = result.data?.data
+        if (result.resultCode == android.app.Activity.RESULT_OK && uri != null) {
+            scope.launch {
+                val retained = withContext(Dispatchers.IO) { context.copyPickedContact(uri) }
+                if (retained != null) {
+                    pendingMedia.add(retained)
+                    saveComposerDraft()
+                } else Toast.makeText(context, R.string.card_unavailable, Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
@@ -1437,7 +1455,9 @@ fun ChatScreen(
                     ) {
                         visibleMedia.forEachIndexed { index, uri ->
                             Box(Modifier.size(72.dp)) {
-                                coil3.compose.AsyncImage(
+                                val card = com.anindra.messages.data.RichPart.isCardFile(uri.toString())
+                                if (card) Text(stringResource(R.string.mms_contact_card), modifier = Modifier.align(Alignment.BottomStart))
+                                else coil3.compose.AsyncImage(
                                     model = uri,
                                     contentDescription = stringResource(R.string.photo_position, index + 1, visibleMedia.size),
                                     contentScale = ContentScale.Crop,
@@ -1455,7 +1475,7 @@ fun ChatScreen(
                                 ) {
                                     Icon(
                                         Icons.Rounded.Close,
-                                        contentDescription = stringResource(R.string.remove_photo_position, index + 1, visibleMedia.size),
+                                        contentDescription = if (card) stringResource(R.string.card_remove) else stringResource(R.string.remove_photo_position, index + 1, visibleMedia.size),
                                         tint = MaterialTheme.colorScheme.inverseOnSurface,
                                         modifier = Modifier.size(24.dp)
                                             .background(MaterialTheme.colorScheme.inverseSurface, CircleShape).padding(4.dp)
@@ -1499,10 +1519,10 @@ fun ChatScreen(
                             pendingMedia.clear()
                             showEmoji = false
                         },
-                        schedulingEnabled = vm.settings.scheduledMessagesEnabled && sendCountdown == 0,
+                        schedulingEnabled = vm.settings.scheduledMessagesEnabled && pending == null && pendingMedia.none { com.anindra.messages.data.RichPart.isCardFile(it.toString()) },
                         onSchedule = {
                             val text = draft.trim()
-                            if (text.isNotEmpty()) {
+                            if (text.isNotEmpty() || pendingMedia.isNotEmpty()) {
                                 val addr = convo?.address ?: ""
                                 if (vm.isNumberBlocked(addr)) {
                                     showBlockedDialog = true
@@ -1674,6 +1694,13 @@ fun ChatScreen(
 
     if (attachSheet) {
         AttachSheet(
+            onContact = {
+                attachSheet = false
+                val picker = Intent(Intent.ACTION_PICK).setType(android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_TYPE)
+                runCatching { contactLauncher.launch(picker) }.onFailure {
+                    Toast.makeText(context, R.string.card_unavailable, Toast.LENGTH_SHORT).show()
+                }
+            },
             onGallery = {
                 attachSheet = false
                 galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
@@ -1690,33 +1717,156 @@ fun ChatScreen(
     }
 
     if (reviewDialog && needsReview && pending != null) {
+        val reviewScope = rememberCoroutineScope()
+        var enlargedPhoto by rememberSaveable { mutableStateOf<String?>(null) }
+        var availability by remember(pending) { mutableStateOf<ReviewAvailability?>(null) }
+        var checking by remember(pending) { mutableStateOf(false) }
+        var revision by remember { mutableIntStateOf(0) }
+        androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+            revision++
+            onPauseOrDispose { availability = null }
+        }
+        LaunchedEffect(pending, revision) { availability = ReviewAvailability.inspect(context, pending) }
+        var expandedMembers by rememberSaveable { mutableStateOf(false) }
+        var members by remember(conversationId, membershipRevision) { mutableStateOf(emptyList<Pair<String, String?>>()) }
+        LaunchedEffect(conversationId, membershipRevision, revision) {
+            members = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                vm.conversationRecipients(conversationId).filter(::isPhoneNumber).map { it to vm.contactNameFor(it) }
+            }
+        }
+        var replaceIndex by rememberSaveable { mutableIntStateOf(-1) }
+        var replaceUri by rememberSaveable { mutableStateOf<String?>(null) }
+        val replacement = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+            val index = replaceIndex
+            if (uri != null && pending.media.getOrNull(index) == replaceUri && index in pending.media.indices) {
+                reviewScope.launch {
+                    val saved = withContext(kotlinx.coroutines.Dispatchers.IO) { context.copyComposerAttachment(uri) }
+                    if (saved != null) vm.editReview(conversationId, pending,
+                        pending.copy(media = pending.media.toMutableList().apply { set(index, saved.toString()) }))
+                    else Toast.makeText(context, R.string.chat_image_save_failed, Toast.LENGTH_SHORT).show()
+                }
+            }
+            replaceIndex = -1
+            replaceUri = null
+        }
+        var selectedMissing by rememberSaveable(pending) { mutableIntStateOf(-1) }
+        var choosingSim by remember { mutableStateOf(false) }
         AlertDialog(onDismissRequest = { reviewDialog = false },
             title = { Text(stringResource(R.string.review_message)) },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    convo?.let { thread ->
-                        val recipient = ContactDetails.listLabel(thread.groupTitle, thread.name, thread.address, thread.display)
-                        Text(stringResource(R.string.review_recipient, recipient), style = MaterialTheme.typography.titleMedium)
-                        if (thread.groupTitle.isBlank() && recipient != thread.display && thread.display.isNotBlank()) {
-                            Text(BidiText.ltr(thread.display), style = MaterialTheme.typography.bodySmall)
+                androidx.compose.foundation.layout.BoxWithConstraints {
+                    val repairHeight = maxHeight * 0.55f
+                    Column {
+                        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            convo?.let { thread ->
+                                val recipient = ContactDetails.listLabel(thread.groupTitle, thread.name, thread.address, thread.display)
+                                Text(stringResource(R.string.review_recipient, recipient), style = MaterialTheme.typography.titleMedium)
+                                if (thread.groupTitle.isBlank() && recipient != thread.display && thread.display.isNotBlank()) {
+                                    Text(BidiText.ltr(thread.display), style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                            if (members.size > 1) {
+                                TextButton(onClick = { expandedMembers = !expandedMembers }) {
+                                    Text(stringResource(R.string.review_members, members.size))
+                                }
+                                if (expandedMembers) members.forEach { (number, name) ->
+                                    Text(listOfNotNull(name?.takeUnless { it == number }, BidiText.ltr(formatPhoneNumber(number))).joinToString(" · "))
+                                }
+                            }
+                            if (pending.draft.isNotBlank()) Text(pending.draft)
+                            if (pending.media.isNotEmpty()) {
+                                val photoCount = pending.media.count { !com.anindra.messages.data.RichPart.isCardFile(it) }
+                                if (photoCount > 0) Text(photoCountLabel(context, photoCount))
+                                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(pending.media.size) { index ->
+                                        val photo = pending.media[index]
+                                        if (com.anindra.messages.data.RichPart.isCardFile(photo)) {
+                                            Text(stringResource(R.string.mms_contact_card))
+                                        } else if (availability?.missing?.contains(index) == true) {
+                                            val label = stringResource(R.string.missing_review_photo, index + 1, pending.media.size)
+                                            TextButton(onClick = { selectedMissing = index },
+                                                modifier = Modifier.semantics { contentDescription = label }) {
+                                                Text(stringResource(R.string.photo_position, index + 1, pending.media.size))
+                                            }
+                                        } else coil3.compose.AsyncImage(model = photo,
+                                            contentDescription = stringResource(R.string.photo_position, index + 1, pending.media.size),
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.size(72.dp).clip(RoundedCornerShape(12.dp))
+                                                .clickable(role = Role.Button) { enlargedPhoto = photo })
+                                    }
+                                }
+                            }
+                        }
+                        Column(Modifier.heightIn(max = repairHeight).verticalScroll(rememberScrollState())) {
+                            val index = selectedMissing.takeIf { availability?.missing?.contains(it) == true } ?: availability?.firstMissing
+                            if (index != null) {
+                                val isCard = com.anindra.messages.data.RichPart.isCardFile(pending.media[index])
+                                val position = if (isCard) stringResource(R.string.mms_contact_card) else stringResource(R.string.photo_position, index + 1, pending.media.size)
+                                val replace = stringResource(R.string.replace_review_photo)
+                                val remove = stringResource(if (isCard) R.string.card_remove else R.string.remove_review_photo)
+                                val missing = availability?.missing?.size ?: 0
+                                Text(if (isCard) stringResource(R.string.card_unavailable) else stringResource(R.string.missing_review_photo, index + 1, pending.media.size),
+                                    Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                                if (missing > 1) Text(stringResource(R.string.review_missing_remaining, missing),
+                                    style = MaterialTheme.typography.bodySmall)
+                                androidx.compose.foundation.layout.FlowRow {
+                                    if (!isCard) TextButton(onClick = {
+                                        replaceIndex = index
+                                        replaceUri = pending.media[index]
+                                        replacement.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                    }, modifier = Modifier.semantics { contentDescription = "$replace · $position" }) { Text(replace) }
+                                    TextButton(onClick = {
+                                        vm.editReview(conversationId, pending, pending.copy(media =
+                                            pending.media.filterIndexed { i, _ -> i != index }))
+                                    }, modifier = Modifier.semantics { contentDescription = "$remove · $position" }) { Text(remove) }
+                                }
+                            }
+                            val active = availability?.active.orEmpty()
+                            val sim = active.firstOrNull { it.subscriptionId == pending.simId }
+                            if (availability?.inactive(pending.simId) == true) {
+                                Text(stringResource(R.string.review_sim_inactive))
+                                if (active.isNotEmpty()) TextButton(onClick = { choosingSim = true }) {
+                                    Text(stringResource(R.string.choose_retry_sim))
+                                }
+                            } else if (sim != null) Text(stringResource(R.string.settings_sim_label, sim.slotIndex + 1))
+                            else if (pending.simId >= 0) Text(stringResource(R.string.settings_sim_unknown))
+                            else if (sims.size > 1) Text(stringResource(R.string.settings_sim_default))
                         }
                     }
-                    if (pending.draft.isNotBlank()) Text(pending.draft)
-                    if (pending.media.isNotEmpty()) Text(photoCountLabel(context, pending.media.size))
-                    val sim = sims.firstOrNull { it.subscriptionId == pending.simId }
-                    if (sim != null) Text(stringResource(R.string.settings_sim_label, sim.slotIndex + 1))
-                    else if (pending.simId >= 0) Text(stringResource(R.string.settings_sim_unknown))
-                    else if (sims.size > 1) Text(stringResource(R.string.settings_sim_default))
                 }
             },
-            confirmButton = { TextButton(onClick = {
-                reviewDialog = false
-                vm.confirmReviewedSend(conversationId, pending)
+            confirmButton = { TextButton(enabled = !checking && members.isNotEmpty() && availability?.ready(pending) == true, onClick = {
+                checking = true
+                reviewScope.launch {
+                    val checked = ReviewAvailability.inspect(context, pending)
+                    availability = checked
+                    checking = false
+                    if (checked.ready(pending) && vm.pendingSend(conversationId) == pending) {
+                        reviewDialog = false
+                        vm.confirmReviewedSend(conversationId, pending)
+                    }
+                }
             }) { Text(stringResource(R.string.chat_send_now)) } },
             dismissButton = { TextButton(onClick = {
                 cancelDelayedSend()
                 reviewDialog = false
             }) { Text(stringResource(R.string.keep_as_draft)) } })
+        if (choosingSim) AlertDialog(onDismissRequest = { choosingSim = false },
+            title = { Text(stringResource(R.string.choose_retry_sim)) },
+            text = { Column { availability?.active.orEmpty().forEach { card ->
+                TextButton(onClick = {
+                    vm.editReview(conversationId, pending, pending.copy(simId = card.subscriptionId))
+                    choosingSim = false
+                }) { Text(listOfNotNull(stringResource(R.string.settings_sim_label, card.slotIndex + 1),
+                    card.carrierName?.takeIf(String::isNotBlank)).joinToString(" · ")) }
+            } } }, confirmButton = {},
+            dismissButton = { TextButton(onClick = { choosingSim = false }) { Text(stringResource(R.string.chat_cancel)) } })
+        enlargedPhoto?.let { photo ->
+            androidx.compose.ui.window.Dialog(onDismissRequest = { enlargedPhoto = null },
+                properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+                ImagePreview(uri = photo, onDismiss = { enlargedPhoto = null })
+            }
+        }
     }
 
     if (showRetrySimPicker && retryingMessageId > 0) {
@@ -1811,14 +1961,13 @@ fun ChatScreen(
     if (showSchedulePicker) {
         ReschedulePicker(
             timestamp = remember { System.currentTimeMillis() + 5 * 60_000L },
-            dateButton = R.string.chat_next,
             saving = savingSchedule,
             onDone = { ts ->
                 val text = draft.trim()
                 val addr = convo?.address ?: return@ReschedulePicker
                 if (savingSchedule) return@ReschedulePicker
                 savingSchedule = true
-                vm.scheduleMessage(addr, text, ts, conversationId, currentSimId) { ok ->
+                vm.scheduleMessage(addr, text, ts, conversationId, currentSimId, pendingMedia.toList()) { ok ->
                     savingSchedule = false
                     if (!ok) {
                         Toast.makeText(
@@ -1828,7 +1977,9 @@ fun ChatScreen(
                     }
                     val timeText = formatDateTime(ts, "MMM d,", is24HourFormat(context))
                     Toast.makeText(context, context.getString(R.string.chat_scheduled_for, timeText), Toast.LENGTH_SHORT).show()
+                    draftEdited = true
                     draft = ""
+                    pendingMedia.clear()
                     saveComposerDraft()
                     showEmoji = false
                     showSchedulePicker = false
@@ -2434,7 +2585,9 @@ internal fun MessageDetailsDialog(
     val toSelf = MessageDetails.direction(message.isMe) == MessageDetails.Direction.TO
     val context = LocalContext.current
     val is24Hour = is24HourFormat(context)
-    val statusLabel = stringResource(MessageDetails.label(MessageDetails.status(message)))
+    val statusLabel = if (kind == MessageDetails.Kind.MMS && message.status == "failed") {
+        listOfNotNull(stringResource(smsFailureLabel(message)), MessageDetails.mmsFailureCodes(message)).joinToString("\n")
+    } else stringResource(MessageDetails.label(MessageDetails.status(message)))
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.message_details_title)) },
@@ -2585,7 +2738,7 @@ fun MessageRow(
         modifier = Modifier.fillMaxWidth()
     ) {
         Box {
-            if (!isLockedAndHidden && (msg.photoUris.isNotEmpty() || msg.audioPartIds.isNotEmpty())) {
+            if (!isLockedAndHidden && (msg.photoUris.isNotEmpty() || msg.audioPartIds.isNotEmpty() || msg.richParts.isNotEmpty())) {
                 Column(
                     horizontalAlignment = if (msg.isMe) Alignment.End else Alignment.Start,
                     modifier = Modifier.combinedClickable(
@@ -2593,6 +2746,7 @@ fun MessageRow(
                         onLongClick = { onLongPress() }
                     )
                 ) {
+                    msg.richParts.forEach { part -> key(part) { RichAttachment(part) } }
                     msg.audioPartIds.forEachIndexed { index, id -> key(id) { AudioAttachment(id, index + 1) } }
                     val photos = msg.photoUris
                     photos.forEachIndexed { index, uri ->
@@ -2818,7 +2972,28 @@ internal fun InputBar(
             SmsSender.manager(context, currentSimId).divideMessage(text).size
         }
     }
+    val shorter = remember(draft, currentSimId, segments, context) {
+        segments?.let { parts ->
+            shorterSms(draft, parts) { SmsSender.manager(context, currentSimId).divideMessage(it).size }
+        }
+    }
+    var previewShorter by remember(draft, currentSimId, shorter) { mutableStateOf(false) }
     val isPending = sendCountdown > 0
+    if (previewShorter && shorter != null && !isPending) {
+        AlertDialog(
+            onDismissRequest = { previewShorter = false },
+            title = { Text(stringResource(R.string.sms_shorter_offer, shorter.parts)) },
+            text = { Text(shorter.text, Modifier.verticalScroll(rememberScrollState())) },
+            confirmButton = {
+                TextButton(onClick = { previewShorter = false; onDraftChange(shorter.text) }) {
+                    Text(stringResource(R.string.sms_use_wording))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { previewShorter = false }) { Text(stringResource(R.string.chat_cancel)) }
+            }
+        )
+    }
     Row(
         modifier = Modifier.fillMaxWidth().imePadding().padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -2833,7 +3008,16 @@ internal fun InputBar(
                 onValueChange = onDraftChange,
                 placeholder = { Text(placeholder) },
                 supportingText = segments?.let { count ->
-                    { Text(stringResource(R.string.sms_segment_count, count)) }
+                    {
+                        Column {
+                            Text(stringResource(R.string.sms_segment_count, count))
+                            if (shorter != null && !isPending) {
+                                TextButton(onClick = { previewShorter = true }) {
+                                    Text(stringResource(R.string.sms_shorter_offer, shorter.parts))
+                                }
+                            }
+                        }
+                    }
                 },
                 leadingIcon = {
                     IconButton(onClick = onAttach, enabled = !isPending) {
@@ -2895,7 +3079,7 @@ internal fun InputBar(
             )
         }
         Spacer(Modifier.width(8.dp))
-        val canSchedule = schedulingEnabled && !isPending && !hasAttachments && draft.isNotBlank()
+        val canSchedule = schedulingEnabled && !isPending && (hasAttachments || draft.isNotBlank())
         if (canSchedule) {
             IconButton(onClick = onSchedule) {
                 Icon(Icons.Rounded.Schedule, stringResource(R.string.chat_schedule))
@@ -2952,6 +3136,7 @@ internal fun InputBar(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AttachSheet(
+    onContact: () -> Unit,
     onGallery: () -> Unit,
     onCamera: () -> Unit,
     onDismiss: () -> Unit
@@ -2967,6 +3152,14 @@ internal fun AttachSheet(
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(bottom = 12.dp)
             )
+            Row(
+                Modifier.fillMaxWidth().clickable { onContact() }.padding(vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Rounded.Person, null, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.width(16.dp))
+                Text(stringResource(R.string.mms_contact_card), style = MaterialTheme.typography.bodyLarge)
+            }
             Row(
                 Modifier.fillMaxWidth().clickable { onGallery() }.padding(vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically

@@ -557,6 +557,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    internal fun editReview(id: Long, previous: ComposerRecord, next: ComposerRecord) {
+        if (previous.state == ComposerState.REVIEW && compositions[id] == previous) persist(id, next)
+    }
+
     internal fun confirmReviewedSend(id: Long, reviewed: ComposerRecord) {
         if (reviewed.state == ComposerState.REVIEW && compositions[id] == reviewed) dispatchComposer(id, reviewed)
     }
@@ -624,22 +628,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun handOffMedia(convo: Conversation, stored: Message) {
-        val recipients = repo.eligibleMmsRecipients(convo.id)
-        if (recipients.isEmpty()) {
-            repo.markMessageStatusSuspend(stored.id, "failed", MmsSupport.NO_ELIGIBLE_RECIPIENTS)
-            return
-        }
-        val outcome = withContext(Dispatchers.IO) {
-            com.anindra.messages.sms.MmsSender.send(getApplication(), stored.id, recipients,
-                stored.photoUris.map(Uri::parse), stored.body, stored.subId)
-        }
-        if (outcome is com.anindra.messages.mms.SendOutcome.Failed || outcome is com.anindra.messages.mms.SendOutcome.Rejected) {
-            val oversized = outcome is com.anindra.messages.mms.SendOutcome.Rejected &&
-                outcome.reason in setOf(com.anindra.messages.mms.SendRejection.ATTACHMENT_TOO_LARGE, com.anindra.messages.mms.SendRejection.TOO_LARGE)
-            repo.markMessageStatusSuspend(stored.id, "failed",
-                if (oversized && stored.photoUris.size > 1) MmsSupport.PHOTOS_TOO_LARGE else 0)
-            NotificationHelper.showSendFailed(getApplication(), convo.address, convo.id)
-        }
+        SmsSender.sendStoredMms(getApplication(), repo, stored, stored.outgoingMediaUris.map(Uri::parse), convo.address)
     }
 
     /** Saves a message attachment (e.g. an MMS picture) to the gallery (#235).
@@ -698,7 +687,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 SmsSender.sendGroup(getApplication(), repo, retry, emptyList(), retry = true)
                 return@launch
             }
-            if (retry.mediaType == "image") {
+            if (retry.mediaType == "image" || retry.mediaType == "contact") {
                 if (repo.claimFailedSend(messageId, retry.subId)) handOffMedia(convo, retry)
             } else {
                 val address = retry.recipientSends.singleOrNull()?.address ?: convo.address
@@ -970,11 +959,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         timestamp: Long,
         conversationId: Long,
         subId: Int = settings.simSubscriptionId,
+        photos: List<Uri> = emptyList(),
         onResult: (Boolean) -> Unit = {}
     ) {
         scope.launch(Dispatchers.IO) {
             val ok = runCatching {
-                repo.addScheduledMessage(address, body, timestamp, conversationId, subId) { id ->
+                repo.addScheduledMessage(address, body, timestamp, conversationId, subId, photos) { id ->
                     com.anindra.messages.sms.ScheduledMessageSender.schedule(
                         getApplication(), id, timestamp
                     )

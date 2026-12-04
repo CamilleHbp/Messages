@@ -342,3 +342,15 @@ private fun GroupSendActionsPreview() {
 private fun AudioAttachmentPreview() {
     MessagesTheme { com.anindra.messages.ui.AudioAttachment(1L, 1) }
 }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun RichMediaPreview() {
+    MessagesTheme { com.anindra.messages.ui.RichAttachment(com.anindra.messages.data.RichPart("video", "content://mms/part/1")) }
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun VideoPlayerPreview() {
+    MessagesTheme { com.anindra.messages.ui.VideoPlayer(android.net.Uri.EMPTY, {}) }
+}

@@ -133,4 +133,22 @@
     <string name="audio_saved">音訊已儲存到 Downloads/Messages</string>
     <string name="audio_play_failed">無法播放音訊</string>
     <string name="audio_save_failed">無法儲存音訊</string>
+    <string name="mms_failure_apn">請檢查多媒體訊息的 APN 設定</string>
+    <string name="mms_failure_connect">無法連上多媒體訊息服務</string>
+    <string name="mms_failure_http">電信業者傳回 HTTP 錯誤</string>
+    <string name="mms_failure_io">無法讀取多媒體訊息內容</string>
+    <string name="mms_failure_config">無法取得電信業者的多媒體訊息設定</string>
+    <string name="mms_failure_network">沒有行動數據連線</string>
+    <string name="mms_failure_sim">請選擇可用的 SIM 卡傳送多媒體訊息</string>
+    <string name="mms_failure_data">行動數據已關閉</string>
+    <string name="mms_failure_carrier">電信業者已停用多媒體訊息</string>
+    <string name="mms_failure_retry">多媒體訊息服務暫時無法使用</string>
+    <string name="mms_failure_size">附件超過多媒體訊息的大小限制</string>
+    <string name="mms_failure_group">電信業者不支援群組多媒體訊息</string>
+    <string name="review_members">%d 位收件人</string>
+    <string name="missing_review_photo">第 %1$d 張相片無法使用（共 %2$d 張）</string>
+    <string name="replace_review_photo">取代</string>
+    <string name="remove_review_photo">移除</string>
+    <string name="review_sim_inactive">所選 SIM 卡已停用。</string>
+    <string name="review_missing_remaining">無法使用的相片：%d 張</string>
 </resources>

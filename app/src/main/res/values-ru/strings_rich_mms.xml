@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mms_contact_card">Карточка контакта</string>
+    <string name="card_add">Добавить в контакты</string>
+    <string name="card_remove">Удалить карточку контакта</string>
+    <string name="card_unavailable">Карточка контакта недоступна</string>
+    <string name="video_play">Воспроизвести видео</string>
+    <string name="video_pause">Приостановить видео</string>
+    <string name="video_resume">Продолжить воспроизведение</string>
+    <string name="video_save">Сохранить видео</string>
+    <string name="video_saved">Видео сохранено в Downloads/Messages</string>
+    <string name="video_save_failed">Не удалось сохранить видео</string>
+    <string name="video_failed">Не удалось воспроизвести видео</string>
+    <string name="video_message">Видео</string>
+</resources>

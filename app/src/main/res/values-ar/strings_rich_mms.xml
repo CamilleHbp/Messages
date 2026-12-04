@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mms_contact_card">بطاقة جهة اتصال</string>
+    <string name="card_add">إضافة إلى جهات الاتصال</string>
+    <string name="card_remove">إزالة البطاقة</string>
+    <string name="card_unavailable">بطاقة جهة الاتصال غير متاحة</string>
+    <string name="video_play">تشغيل الفيديو</string>
+    <string name="video_pause">إيقاف الفيديو مؤقتًا</string>
+    <string name="video_resume">استئناف الفيديو</string>
+    <string name="video_save">حفظ الفيديو</string>
+    <string name="video_saved">حُفظ الفيديو في Downloads/Messages</string>
+    <string name="video_save_failed">تعذّر حفظ الفيديو</string>
+    <string name="video_failed">تعذّر تشغيل الفيديو</string>
+    <string name="video_message">فيديو</string>
+</resources>

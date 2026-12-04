@@ -79,7 +79,7 @@ See [docs/Developer.md](docs/Developer.md) for development setup instructions.
 
 Picture MMS submission follows [Fossify Messages](https://github.com/FossifyOrg/Messages) and its [mmslib 1.0.1](https://github.com/FossifyOrg/MmsLib/tree/ebfbb30d616631eca86f9cd257f627bdb636c1c2). The Kotlin implementation adapts the send-request header order, phone-address encoding, and multipart attachment naming from the [Apache-2.0-licensed work](app/src/main/assets/licenses/Fossify-mmslib.txt) of Jacob Klinker and the mmslib contributors. The app lets the carrier supply the sender from the selected SIM, following [Anindra’s upstream MMS compatibility fix](https://github.com/an1ndra/Messages/commit/215171e5065f2c252101515943adad6ffdbb9e68).
 
-[Fossify Messages](https://github.com/FossifyOrg/Messages/tree/314d2322498ecb1c0c3b7223b8aa61901a251a80) also inspired the SMS segment counter, message-specific notification deletion, SIM-aware replies, and support for multiple incoming pictures. Its MMS filtering, attachment backups, multi-photo sending, group format choice, and audio player also informed the corresponding features here.
+[Fossify Messages](https://github.com/FossifyOrg/Messages/tree/314d2322498ecb1c0c3b7223b8aa61901a251a80) also inspired the SMS segment counter, message-specific notification deletion, SIM-aware replies, and support for multiple incoming pictures. Its MMS filtering, attachment backups, multi-photo sending, group format choice, and audio player also informed the corresponding features here. Its send-error explanations, scheduled attachments, contact cards, video attachments, and SMS character simplification informed the corresponding features as well.
 
 ## License
 

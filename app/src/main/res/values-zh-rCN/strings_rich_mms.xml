@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mms_contact_card">联系人名片</string>
+    <string name="card_add">添加到联系人</string>
+    <string name="card_remove">移除名片</string>
+    <string name="card_unavailable">无法打开联系人名片</string>
+    <string name="video_play">播放视频</string>
+    <string name="video_pause">暂停视频</string>
+    <string name="video_resume">继续播放</string>
+    <string name="video_save">保存视频</string>
+    <string name="video_saved">视频已保存到 Downloads/Messages</string>
+    <string name="video_save_failed">无法保存视频</string>
+    <string name="video_failed">无法播放视频</string>
+    <string name="video_message">视频</string>
+</resources>

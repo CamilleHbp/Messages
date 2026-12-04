@@ -36,7 +36,12 @@ object MmsSupport {
 
     data class Address(val type: Int, val value: String)
     data class Part(val id: Long, val mime: String, val text: String? = null)
-    data class Content(val body: String, val imageIds: List<Long>, val omittedParts: Int, val audioIds: List<Long> = emptyList()) {
+    data class Content(val body: String, val imageIds: List<Long>, val omittedParts: Int, val audioIds: List<Long> = emptyList(), val richParts: List<RichPart> = emptyList()) {
+        val mediaType: String get() = when {
+            imageIds.isNotEmpty() -> "image"
+            audioIds.isNotEmpty() -> "audio"
+            else -> richParts.firstOrNull()?.kind ?: "text"
+        }
         val caption: String get() = if (omittedParts == 0) body else body.substringBeforeLast("[MMS: ").trimEnd()
         val imageId: Long? get() = imageIds.firstOrNull()
     }
@@ -92,6 +97,7 @@ object MmsSupport {
     /** ContentResolver often reports no type for FileProvider URIs; MMS still
      *  needs a concrete content type on the wire. */
     fun defaultAttachmentMime(contentType: String?, uri: String): String {
+        if (RichPart.isCardFile(uri)) return "text/x-vcard"
         if (!contentType.isNullOrBlank()) return contentType.substringBefore(';').trim()
         val lower = uri.lowercase()
         return when {
@@ -197,11 +203,20 @@ object MmsSupport {
         val text = parts.filter { mime(it.mime) == "text/plain" }.mapNotNull { it.text }
             .filter { it.isNotBlank() }.joinToString("\n")
         val audio = parts.filter { it.id > 0 && mime(it.mime).startsWith("audio/") }.map { it.id }.distinct()
+        val rich = parts.mapNotNull { part ->
+            if (part.id <= 0) return@mapNotNull null
+            val kind = when {
+                RichPart.isCardMime(part.mime) -> RichPart.CARD
+                mime(part.mime).startsWith("video/") -> RichPart.VIDEO
+                else -> return@mapNotNull null
+            }
+            RichPart(kind, "content://mms/part/${part.id}")
+        }
         val omitted = parts.count {
-            mime(it.mime) !in setOf("text/plain", "application/smil") && !(it.id > 0 && (isImage(it.mime) || mime(it.mime).startsWith("audio/")))
+            mime(it.mime) !in setOf("text/plain", "application/smil") && !(it.id > 0 && (isImage(it.mime) || mime(it.mime).startsWith("audio/") || mime(it.mime).startsWith("video/") || RichPart.isCardMime(it.mime)))
         }
         val notice = if (omitted > 0) "[MMS: $omitted additional/unsupported attachment(s) not displayed]" else ""
-        return Content(listOf(text, notice).filter { it.isNotEmpty() }.joinToString("\n"), images, omitted, audio)
+        return Content(listOf(text, notice).filter { it.isNotEmpty() }.joinToString("\n"), images, omitted, audio, rich)
     }
 
     fun decodeText(bytes: ByteArray, charset: Int): String {

@@ -111,6 +111,14 @@ internal object BackupPhotos {
                         }
                     }
                 }
+                val hasRichParts = db.rawQuery("PRAGMA table_info(messages)", null).use { cursor ->
+                    val name = cursor.getColumnIndexOrThrow("name")
+                    generateSequence { if (cursor.moveToNext()) cursor.getString(name) else null }.any { it == "rich_parts" }
+                }
+                if (!sameInstallation && hasRichParts) {
+                    db.execSQL("DELETE FROM message_provider_ids WHERE message_id IN (SELECT id FROM messages WHERE rich_parts!='')")
+                    db.execSQL("UPDATE messages SET rich_parts=NULL,sys_id=0,media_uri=CASE WHEN media_type IN ('contact','video') THEN '' ELSE media_uri END WHERE rich_parts!=''")
+                }
                 if (!sameInstallation) {
                     db.execSQL("DELETE FROM message_provider_ids WHERE message_id IN (SELECT id FROM messages WHERE audio_part_ids!='')")
                     db.execSQL("UPDATE messages SET audio_part_ids=NULL,sys_id=0 WHERE audio_part_ids!=''")
@@ -126,7 +134,7 @@ internal object BackupPhotos {
     fun saveImported(context: Context, mime: String, input: InputStream): String =
         store(context, mime, null) { sink -> input.copyTo(sink) }
 
-    private fun store(context: Context, mime: String, expectedDigest: String?,
+    internal fun store(context: Context, mime: String, expectedDigest: String?,
                       write: (java.io.OutputStream) -> Unit): String {
         val dir = File(context.filesDir, "mms-import").apply { mkdirs() }
         val tmp = File.createTempFile(".photo-", ".tmp", dir)

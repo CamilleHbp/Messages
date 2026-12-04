@@ -44,6 +44,9 @@ internal fun ScheduledMessageTray(messages: List<ScheduledMessage>, onManage: (S
     }
 }
 
+internal fun ScheduledMessage.previewText(context: android.content.Context): String =
+    if (photoCount == 0) body else photoDraftPreview(photoCountLabel(context, photoCount), body)
+
 @Composable
 private fun scheduledForLabel(message: ScheduledMessage): String {
     val context = LocalContext.current
@@ -68,7 +71,7 @@ internal fun ScheduledTrayRow(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(message.body, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(message.previewText(LocalContext.current), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         scheduledForLabel(message),
                         style = MaterialTheme.typography.labelSmall,
@@ -124,7 +127,7 @@ internal fun ScheduledMessageActions(message: ScheduledMessage, onReschedule: ()
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(scheduledForLabel(message), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(4.dp))
-                Text(message.body, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.heightIn(max = 160.dp).verticalScroll(rememberScrollState()))
+                Text(message.previewText(LocalContext.current), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.heightIn(max = 160.dp).verticalScroll(rememberScrollState()))
                 if (guidance != null && !confirmingCancel) {
                     Spacer(Modifier.height(12.dp))
                     Text(stringResource(guidance), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },

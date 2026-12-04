@@ -90,7 +90,7 @@ class SmsStatusReceiver : BroadcastReceiver() {
         val messageId = MmsPendingSends.take(context, transactionId) ?: return
         MmsTrace.i("MmsSend", "MMS result applied id=$messageId ok=$ok")
         if (ok) repo.markMessageStatusSuspend(messageId, "sent")
-        else fail(repo, context, messageId)
+        else fail(repo, context, messageId, resultCode, httpStatus)
     }
 
     private suspend fun sms(repo: Repository, context: Context, intent: Intent, messageId: Long, code: Int) {
@@ -128,8 +128,8 @@ class SmsStatusReceiver : BroadcastReceiver() {
         } catch (_: RuntimeException) { null }
     }
 
-    private suspend fun fail(repo: Repository, context: Context, messageId: Long, smsError: Int = 0) {
-        repo.markMessageStatusSuspend(messageId, "failed", smsError)
+    private suspend fun fail(repo: Repository, context: Context, messageId: Long, resultCode: Int, httpStatus: Int) {
+        repo.markMessageStatusSuspend(messageId, "failed", resultCode, httpStatus)
         val msg = repo.messageByIdSuspend(messageId) ?: return
         val convo = repo.conversationByIdSuspend(msg.conversationId) ?: return
         NotificationHelper.showSendFailed(context, convo.address, msg.conversationId)

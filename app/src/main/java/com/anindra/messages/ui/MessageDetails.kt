@@ -48,6 +48,14 @@ object MessageDetails {
         Status.FAILED -> R.string.message_status_failed
     }
 
+    fun mmsFailureCodes(message: Message): String? {
+        if (kind(message.transport) != Kind.MMS || message.status != "failed") return null
+        return listOfNotNull(
+            message.smsError.takeIf { it > 0 }?.let { "MMS $it" },
+            message.mmsHttpStatus.takeIf { it > 0 }?.let { "HTTP $it" }
+        ).joinToString(" · ").ifEmpty { null }
+    }
+
     fun bubbleStatusLabel(message: Message, deliveryReports: Boolean): Int? =
         when (val state = status(message)) {
             Status.SENDING -> label(state)
