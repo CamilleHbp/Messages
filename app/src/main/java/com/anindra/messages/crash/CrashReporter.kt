@@ -120,6 +120,13 @@ object CrashReportStore {
 }
 
 object CrashReporter {
+    internal fun record(context: Context, throwable: Throwable) {
+        runCatching {
+            val now = System.currentTimeMillis()
+            CrashReportStore.save(context, CrashReportFormatter.format(throwable, deviceInfo(), appInfo(context), now), now)
+        }
+    }
+
     fun install(context: Context) {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->

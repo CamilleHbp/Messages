@@ -8,6 +8,7 @@ import com.anindra.messages.data.PhoneNumberUtils
 import com.anindra.messages.data.PeriodicBackupScheduler
 import com.anindra.messages.data.Repository
 import com.anindra.messages.data.RetentionPolicy
+import com.anindra.messages.sms.MessageComposer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -16,6 +17,8 @@ import kotlinx.coroutines.launch
 class MessagesApplication : Application() {
     lateinit var repository: Repository
         private set
+
+    internal val composer by lazy { MessageComposer(this, repository) }
 
     override fun onCreate() {
         super.onCreate()

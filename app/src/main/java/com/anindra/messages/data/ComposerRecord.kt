@@ -13,8 +13,11 @@ internal data class ComposerRecord(
     val deadline: Long = 0
 ) {
     fun remainingMillis(now: Long) = (deadline - now).coerceAtLeast(0L)
-    fun restored(now: Long): ComposerRecord =
-        if (state == ComposerState.QUEUED && now >= deadline) copy(state = ComposerState.REVIEW) else this
+    fun restored(now: Long, hasAlarm: Boolean = false): ComposerRecord =
+        if (state == ComposerState.QUEUED && now >= deadline && !hasAlarm) copy(state = ComposerState.REVIEW) else this
+
+    fun matchesAlarm(expectedDeadline: Long): Boolean =
+        state == ComposerState.QUEUED && deadline == expectedDeadline
 
     fun encode(): String = JSONObject().apply {
         put("draft", draft)

@@ -3,9 +3,7 @@ package com.anindra.messages
 import com.anindra.messages.sms.ScheduledSendResult
 import android.app.Activity
 import com.anindra.messages.data.ComposerRecord
-import com.anindra.messages.data.ComposerState
 import kotlinx.coroutines.ensureActive
-import android.os.SystemClock
 import android.app.Application
 import android.Manifest
 import android.content.Intent
@@ -107,7 +105,6 @@ import com.anindra.messages.ui.theme.A11yOptions
 import com.anindra.messages.ui.theme.MessagesTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineExceptionHandler
-import com.anindra.messages.crash.CrashReportFormatter
 import com.anindra.messages.crash.CrashReporter
 import com.anindra.messages.crash.CrashReportStore
 import kotlinx.coroutines.cancel
@@ -125,20 +122,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // report instead, so a failed background write never closes the app. (#281)
     private val scope = CoroutineScope(
         SupervisorJob() +
-            CoroutineExceptionHandler { _, throwable ->
-                runCatching {
-                    CrashReportStore.save(
-                        getApplication(),
-                        CrashReportFormatter.format(
-                            throwable,
-                            CrashReporter.deviceInfo(),
-                            CrashReporter.appInfo(getApplication()),
-                            System.currentTimeMillis()
-                        ),
-                        System.currentTimeMillis()
-                    )
-                }
-            } +
+            CoroutineExceptionHandler { _, throwable -> CrashReporter.record(getApplication(), throwable) } +
             Dispatchers.Main
     )
 
@@ -346,8 +330,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteConversation(id: Long) = scope.launch {
-        cancelSend(id)
-        if (id in compositions) persist(id, null)
+        composer.clear(id)
         if (settings.permanentDeleteEnabled) repo.deleteConversationSuspend(id)
         else repo.trashConversationSuspend(id)
     }
@@ -507,108 +490,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             membershipRevision.value++
         }
 
-    internal val compositions = androidx.compose.runtime.mutableStateMapOf<Long, ComposerRecord>()
-    internal val sendCountdowns = androidx.compose.runtime.mutableStateMapOf<Long, Int>()
-    private val timers = mutableMapOf<Long, kotlinx.coroutines.Job>()
-    private var visible = false
+    private val composer = (app as MessagesApplication).composer
+    internal val compositions get() = composer.compositions
+    internal val sendCountdowns get() = composer.sendCountdowns
 
-    fun startCountdowns() {
-        visible = true
-        compositions.clear()
-        for ((id, stored) in repo.composerRecords()) {
-            val record = stored.restored(System.currentTimeMillis())
-            if (record != stored) repo.saveComposer(id, record)
-            compositions[id] = record
-            if (record.state == ComposerState.QUEUED) startTimer(id, record)
-        }
-    }
+    fun startCountdowns() = composer.startCountdowns()
+    fun stopCountdowns() = composer.stopCountdowns()
 
-    fun stopCountdowns() {
-        visible = false
-        timers.values.forEach { it.cancel() }
-        timers.clear()
-        sendCountdowns.clear()
-    }
+    internal fun pendingSend(id: Long) = composer.pendingSend(id)
+    internal fun saveComposerDraft(id: Long, text: String, media: List<Uri>, sim: Int) =
+        composer.saveDraft(id, text, media, sim)
 
-    internal fun pendingSend(id: Long) = compositions[id]?.takeIf { it.state != ComposerState.DRAFT }
+    internal fun cancelSend(id: Long) = composer.cancelSend(id)
+    fun submitMessage(id: Long, draft: String, media: List<Uri>, simId: Int) =
+        composer.submitMessage(id, draft, media, simId)
 
-    private fun persist(id: Long, record: ComposerRecord?) {
-        repo.saveComposer(id, record)
-        if (record == null) compositions.remove(id) else compositions[id] = record
-    }
-
-    internal fun saveComposerDraft(id: Long, text: String, media: List<Uri>, sim: Int) {
-        if (pendingSend(id) != null) return
-        val record = ComposerRecord(text, media.map(Uri::toString), sim)
-        if (record == compositions[id]) return
-        if (record.media.isEmpty() && record.draft.isEmpty()) persist(id, null) else persist(id, record)
-    }
-
-    internal fun cancelSend(id: Long): ComposerRecord? {
-        val record = pendingSend(id) ?: return null
-        timers.remove(id)?.cancel()
-        sendCountdowns.remove(id)
-        persist(id, record.copy(state = ComposerState.DRAFT, deadline = 0))
-        return record
-    }
-
-    fun submitMessage(id: Long, draft: String, media: List<Uri>, simId: Int) {
-        if (pendingSend(id) != null || (draft.isBlank() && media.isEmpty())) return
-        val seconds = settings.sendDelay
-        val record = ComposerRecord(draft, media.map(Uri::toString), simId, ComposerState.QUEUED,
-            System.currentTimeMillis() + seconds * 1000L)
-        persist(id, record)
-        if (seconds <= 0) dispatchComposer(id, record) else startTimer(id, record)
-    }
-
-    private fun startTimer(id: Long, record: ComposerRecord) {
-        timers.remove(id)?.cancel()
-        val remaining = record.remainingMillis(System.currentTimeMillis())
-        if (!visible || remaining == 0L) {
-            persist(id, record.copy(state = ComposerState.REVIEW))
-            return
-        }
-        val end = SystemClock.elapsedRealtime() + remaining
-        timers[id] = scope.launch {
-            while (visible && compositions[id] == record) {
-                val left = end - SystemClock.elapsedRealtime()
-                if (left <= 0) {
-                    dispatchComposer(id, record)
-                    break
-                }
-                sendCountdowns[id] = ((left + 999) / 1000).toInt()
-                kotlinx.coroutines.delay((left - 1) % 1000 + 1)
-            }
-        }
-    }
-
-    internal fun editReview(id: Long, previous: ComposerRecord, next: ComposerRecord) {
-        if (previous.state == ComposerState.REVIEW && compositions[id] == previous) persist(id, next)
-    }
-
-    internal fun confirmReviewedSend(id: Long, reviewed: ComposerRecord) {
-        if (reviewed.state == ComposerState.REVIEW && compositions[id] == reviewed) dispatchComposer(id, reviewed)
-    }
-
-    private fun dispatchComposer(id: Long, record: ComposerRecord) {
-        val rows = repo.claimComposer(id, record)
-        sendCountdowns.remove(id)
-        timers.remove(id)
-        if (rows.isEmpty()) {
-            val stored = repo.composerRecords()[id]
-            if (stored == record) persist(id, record.copy(state = ComposerState.REVIEW))
-            else if (stored == null) compositions.remove(id) else compositions[id] = stored
-            return
-        }
-        compositions.remove(id)
-        scope.launch {
-            val convo = repo.conversationByIdSuspend(id) ?: return@launch
-            for (row in rows) {
-                if (row.mediaUri.isEmpty()) handOffText(convo, row)
-                else handOffMedia(convo, row)
-            }
-        }
-    }
+    internal fun editReview(id: Long, previous: ComposerRecord, next: ComposerRecord) =
+        composer.editReview(id, previous, next)
+    internal fun confirmReviewedSend(id: Long, reviewed: ComposerRecord) =
+        composer.confirmReviewedSend(id, reviewed)
 
     fun send(conversationId: Long, body: String, subId: Int = settings.simSubscriptionId) {
         scope.launch { dispatchText(conversationId, body, subId) }
@@ -626,22 +526,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         handOffText(convo, stored)
     }
 
-    private suspend fun handOffText(convo: Conversation, stored: Message) {
-        val conversationId = convo.id
-        if (settings.soundsEnabled) NotificationHelper.playSentSound(getApplication())
-        if (stored.transport == MmsSupport.TRANSPORT_MMS) {
-            SmsSender.sendGroupMms(getApplication(), repo, stored)
-            return
-        }
-        val recipients = repo.conversationRecipients(conversationId)
-            .filter { isPhoneNumber(it) }
-            .ifEmpty { listOf(convo.address) }
-        if (recipients.size > 1) {
-            SmsSender.sendGroup(getApplication(), repo, stored, recipients)
-            return
-        }
-        SmsSender.sendDirect(getApplication(), repo, stored, recipients.single())
-    }
+    private suspend fun handOffText(convo: Conversation, stored: Message) =
+        SmsSender.handOffText(getApplication(), repo, convo, stored)
 
     fun sendMediaMessage(conversationId: Long, uri: Uri, caption: String = "", subId: Int = settings.simSubscriptionId) {
         scope.launch {
@@ -652,9 +538,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private suspend fun handOffMedia(convo: Conversation, stored: Message, smallerPhotos: Boolean = false) {
-        SmsSender.sendStoredMms(getApplication(), repo, stored, stored.outgoingMediaUris.map(Uri::parse), convo.address, smallerPhotos)
-    }
+    private suspend fun handOffMedia(convo: Conversation, stored: Message, smallerPhotos: Boolean = false) =
+        SmsSender.handOffMedia(getApplication(), repo, convo, stored, smallerPhotos)
 
     /** Saves a message attachment (e.g. an MMS picture) to the gallery (#235).
      *  Reads the bytes through the resolver so provider-backed

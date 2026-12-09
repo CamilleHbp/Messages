@@ -1,6 +1,8 @@
 package com.anindra.messages.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ComposerRecordTest {
@@ -17,6 +19,18 @@ class ComposerRecordTest {
         assertEquals(review, record.restored(2000))
         assertEquals(review, review.restored(500))
         assertEquals(0L, review.remainingMillis(2000))
+    }
+
+    @Test fun anArmedSendCanStillDispatchAfterTheDeadline() {
+        assertEquals(record, record.restored(1000, hasAlarm = true))
+        assertEquals(record, record.restored(2000, hasAlarm = true))
+    }
+
+    @Test fun alarmsOnlyMatchTheCountdownTheyWereCreatedFor() {
+        assertTrue(record.matchesAlarm(1000))
+        assertFalse(record.matchesAlarm(999))
+        assertFalse(record.copy(state = ComposerState.DRAFT).matchesAlarm(1000))
+        assertFalse(record.copy(state = ComposerState.REVIEW).matchesAlarm(1000))
     }
 
     @Test fun draftsStayEditableAcrossRestarts() {

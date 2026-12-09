@@ -18,6 +18,7 @@ import androidx.core.app.RemoteInput
 import androidx.core.graphics.drawable.IconCompat
 import com.anindra.messages.MainActivity
 import com.anindra.messages.R
+import com.anindra.messages.data.Conversation
 import com.anindra.messages.data.Message
 import com.anindra.messages.data.MmsSupport
 import com.anindra.messages.data.RecipientSend
@@ -25,6 +26,7 @@ import com.anindra.messages.data.Repository
 import com.anindra.messages.data.NotificationPreview
 import com.anindra.messages.data.SettingsStore
 import com.anindra.messages.hideUrls
+import com.anindra.messages.ui.isPhoneNumber
 
 object NotificationHelper {
     private const val EXTRA_PREVIEW = "notification_preview_level"
@@ -530,6 +532,29 @@ object NotificationHelper {
 }
 
 object SmsSender {
+    internal suspend fun handOffText(context: Context, repo: Repository, convo: Conversation, stored: Message) {
+        if (repo.settings.soundsEnabled) NotificationHelper.playSentSound(context)
+        if (stored.transport == MmsSupport.TRANSPORT_MMS) {
+            sendGroupMms(context, repo, stored)
+            return
+        }
+        val recipients = repo.conversationRecipients(convo.id)
+            .filter { isPhoneNumber(it) }
+            .ifEmpty { listOf(convo.address) }
+        if (recipients.size > 1) sendGroup(context, repo, stored, recipients)
+        else sendDirect(context, repo, stored, recipients.single())
+    }
+
+    internal suspend fun handOffMedia(
+        context: Context,
+        repo: Repository,
+        convo: Conversation,
+        stored: Message,
+        smallerPhotos: Boolean = false
+    ) {
+        sendStoredMms(context, repo, stored, stored.outgoingMediaUris.map(Uri::parse), convo.address, smallerPhotos)
+    }
+
 
     internal fun manager(context: Context, subscriptionId: Int): android.telephony.SmsManager {
         val sm = context.getSystemService(android.telephony.SmsManager::class.java)

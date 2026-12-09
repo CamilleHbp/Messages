@@ -162,6 +162,10 @@
         </receiver>
 
         <receiver
+            android:name=".sms.DelayedMessageSender"
+            android:exported="false" />
+
+        <receiver
             android:name=".sms.QuickReplyReceiver"
             android:exported="false">
             <intent-filter>

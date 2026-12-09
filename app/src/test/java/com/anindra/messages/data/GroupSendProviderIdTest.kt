@@ -102,7 +102,8 @@ class GroupSendProviderIdTest {
         // does and what makes each member's copy look like a private text.
         val vm = locate("app/src/main/java/com/anindra/messages/MainActivity.kt")
         val sender = locate("app/src/main/java/com/anindra/messages/sms/SmsSupport.kt")
-        assertTrue(vm.contains("SmsSender.sendGroup(getApplication(), repo, stored, recipients)"))
+        assertTrue(vm.contains("SmsSender.handOffText(getApplication(), repo, convo, stored)"))
+        assertTrue(sender.contains("if (recipients.size > 1) sendGroup(context, repo, stored, recipients)"))
         assertTrue(sender.contains("sendTracked(context, repo, msg, eligible, direct = false"))
         assertTrue(sender.contains("for (target in targets)"))
         assertTrue(sender.contains("submit(context, prepared.first, msg.id, target, prepared.second)"))
