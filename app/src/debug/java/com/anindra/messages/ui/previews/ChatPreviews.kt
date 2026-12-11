@@ -33,6 +33,8 @@ import com.anindra.messages.ui.DetailRow
 import com.anindra.messages.ui.LinkWarningDialog
 import com.anindra.messages.ui.MessageSelectionToolbar
 import com.anindra.messages.ui.MessageRow
+import com.anindra.messages.ui.MessageDetails
+import com.anindra.messages.ui.MessageTimestamp
 import com.anindra.messages.ui.ScheduledBubble
 import com.anindra.messages.ui.SimPickerDialog
 import com.anindra.messages.ui.SkeletonMessageRow
@@ -355,4 +357,17 @@ private fun RichMediaPreview() {
 @Composable
 private fun VideoPlayerPreview() {
     MessagesTheme { com.anindra.messages.ui.VideoPlayer(android.net.Uri.EMPTY, {}) }
+}
+
+@PreviewLightDark
+@Preview(name = "Outgoing delivery icons", showBackground = true)
+@Composable
+private fun DeliveryIconsPreview() {
+    MessagesTheme {
+        Column {
+            val message = sampleMessage(1, "See you soon", true)
+            listOf(MessageDetails.Status.SENDING, MessageDetails.Status.AWAITING_REPORT, MessageDetails.Status.DELIVERED)
+                .forEach { status -> MessageTimestamp(message, status, "10:42", "") }
+        }
+    }
 }

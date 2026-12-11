@@ -56,12 +56,14 @@ object MessageDetails {
         ).joinToString(" · ").ifEmpty { null }
     }
 
-    fun bubbleStatusLabel(message: Message, deliveryReports: Boolean): Int? =
-        when (val state = status(message)) {
-            Status.SENDING -> label(state)
-            Status.DELIVERED, Status.AWAITING_REPORT, Status.UNDELIVERED -> label(state).takeIf { deliveryReports }
+    fun bubbleStatus(message: Message, deliveryReports: Boolean): Status? {
+        if (!message.isMe) return null
+        return when (val state = status(message)) {
+            Status.SENDING -> state
+            Status.DELIVERED, Status.AWAITING_REPORT, Status.UNDELIVERED -> state.takeIf { deliveryReports }
             else -> null
         }
+    }
 
     /** Epoch millis of the delivery confirmation, or null when the message was
      *  never delivered (incoming, still sending, failed, or no report). */
