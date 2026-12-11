@@ -650,30 +650,16 @@ internal fun ChatBubble(
                     )
                 }
             } else if (showTime) {
-                // Google shows the type only on your own messages.
-                val statusText = if (msg.isMe) {
-                    when (MessageDetails.meta(msg.status, deliveryReports)) {
-                        MessageDetails.Meta.DELIVERED -> stringResource(R.string.status_delivered)
-                        MessageDetails.Meta.SENDING -> stringResource(R.string.message_status_sending)
-                        MessageDetails.Meta.KIND ->
-                            com.anindra.messages.data.MmsSupport.outgoingKind(msg.mediaType, msg.transport)
-                    }
-                } else ""
                 val simLabel = remember(msg.subId, showSimIndicator, simCard) {
                     simMessageSuffix(context, simCard, msg.subId, showSimIndicator)
                 }
                 val time = formatTimeOnly(msg.timestamp, is24HourFormat(context))
-                val label = if (msg.isMe) {
-                    "$time \u2022 $statusText$simLabel"
-                } else {
-                    "$time$simLabel"
-                }
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontWeight = ChatMetaWeight
-                    ),
-                    color = cs.onSurfaceVariant,
+                MessageTimestamp(
+                    message = msg,
+                    meta = MessageDetails.meta(msg.status, deliveryReports),
+                    time = time,
+                    simLabel = simLabel,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = ChatMetaWeight),
                     modifier = Modifier.padding(
                         top = 6.dp,
                         bottom = 2.dp,
@@ -3625,8 +3611,6 @@ fun MessageRow(
             }
         }
 
-        val simLabelFinal = simLabel
-
         if (msg.status == "failed" && msg.isMe) {
             Row(
                 modifier = Modifier.padding(top = 2.dp, end = 4.dp),
@@ -3650,26 +3634,11 @@ fun MessageRow(
                 )
             }
         } else {
-            val statusText = if (msg.isMe) {
-                // The status word rides on the newest bubble only; below that the
-                // line stays the message kind, which is what it always said.
-                val meta = if (showStatus) {
-                    MessageDetails.meta(msg.status, deliveryReports)
-                } else {
-                    MessageDetails.Meta.KIND
-                }
-                when (meta) {
-                    MessageDetails.Meta.DELIVERED -> stringResource(R.string.status_delivered)
-                    MessageDetails.Meta.SENDING -> stringResource(R.string.message_status_sending)
-                    MessageDetails.Meta.KIND ->
-                        com.anindra.messages.data.MmsSupport.outgoingKind(msg.mediaType, msg.transport)
-                }
-            } else ""
-            val prefix = if (statusText.isNotEmpty()) " • $statusText" else ""
-            Text(
-                text = timeText + prefix + simLabelFinal,
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
+            MessageTimestamp(
+                message = msg,
+                meta = if (showStatus) MessageDetails.meta(msg.status, deliveryReports) else MessageDetails.Meta.KIND,
+                time = timeText,
+                simLabel = simLabel,
                 modifier = Modifier.padding(
                     top = 2.dp,
                     start = if (!msg.isMe) 4.dp else 0.dp,

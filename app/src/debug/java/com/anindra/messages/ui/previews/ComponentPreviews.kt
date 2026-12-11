@@ -1,5 +1,7 @@
 package com.anindra.messages.ui.previews
 
+import com.anindra.messages.ui.MessageTimestamp
+import com.anindra.messages.ui.MessageDetails
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -451,6 +453,15 @@ private fun ChatBubblesPreview() {
             isUnlocked = true,
             showSimIndicator = false
         )
+    }
+}
+
+@PreviewLightDark
+@Preview(name = "Outgoing timestamp")
+@Composable
+private fun OutgoingTimestampPreview() {
+    BubbleStage {
+        MessageTimestamp(bubble("Hello", isMe = true), MessageDetails.Meta.DELIVERED, "10:42", "")
     }
 }
 
