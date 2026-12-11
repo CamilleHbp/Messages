@@ -501,6 +501,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     internal fun saveComposerDraft(id: Long, text: String, media: List<Uri>, sim: Int) =
         composer.saveDraft(id, text, media, sim)
 
+    internal fun sendNow(id: Long, queued: ComposerRecord) = composer.sendNow(id, queued)
     internal fun cancelSend(id: Long) = composer.cancelSend(id)
     fun submitMessage(id: Long, draft: String, media: List<Uri>, simId: Int) =
         composer.submitMessage(id, draft, media, simId)

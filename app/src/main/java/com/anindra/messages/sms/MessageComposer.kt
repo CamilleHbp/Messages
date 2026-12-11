@@ -118,6 +118,10 @@ internal class MessageComposer(private val context: Context, private val repo: R
         dispatch(id, record)?.join()
     }
 
+    fun sendNow(id: Long, queued: ComposerRecord) {
+        if (queued.isCurrentQueuedSend(compositions[id])) dispatch(id, queued)
+    }
+
     fun editReview(id: Long, previous: ComposerRecord, next: ComposerRecord) {
         if (previous.state == ComposerState.REVIEW && compositions[id] == previous) persist(id, next)
     }

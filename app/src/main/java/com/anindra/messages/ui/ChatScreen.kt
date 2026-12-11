@@ -1557,6 +1557,7 @@ fun ChatScreen(
                         },
                         sendCountdown = sendCountdown,
                         needsReview = needsReview,
+                        onSendNow = { pending?.let { vm.sendNow(conversationId, it) } },
                         onCancelSend = ::cancelDelayedSend,
                         hasAttachments = visibleMedia.isNotEmpty(),
                         attachmentLoading = copyingVideo,
@@ -3072,6 +3073,7 @@ internal fun InputBar(
     onCycleSim: () -> Unit = {},
     sendCountdown: Int = 0,
     needsReview: Boolean = false,
+    onSendNow: () -> Unit = {},
     onCancelSend: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -3192,6 +3194,11 @@ internal fun InputBar(
         if (canSchedule) {
             IconButton(onClick = onSchedule) {
                 Icon(Icons.Rounded.Schedule, stringResource(R.string.chat_schedule))
+            }
+        }
+        if (isPending) {
+            IconButton(onClick = onSendNow) {
+                Icon(Icons.AutoMirrored.Rounded.Send, stringResource(R.string.chat_send_now))
             }
         }
         val canSend = !attachmentLoading && (isPending || draft.isNotBlank() || hasAttachments)

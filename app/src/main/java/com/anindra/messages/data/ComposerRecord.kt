@@ -16,6 +16,9 @@ internal data class ComposerRecord(
     fun restored(now: Long, hasAlarm: Boolean = false): ComposerRecord =
         if (state == ComposerState.QUEUED && now >= deadline && !hasAlarm) copy(state = ComposerState.REVIEW) else this
 
+    fun isCurrentQueuedSend(current: ComposerRecord?): Boolean =
+        state == ComposerState.QUEUED && this == current
+
     fun matchesAlarm(expectedDeadline: Long): Boolean =
         state == ComposerState.QUEUED && deadline == expectedDeadline
 
