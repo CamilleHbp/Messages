@@ -152,6 +152,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import com.anindra.messages.data.prepareOutgoingText
 import com.anindra.messages.sms.SmsSender
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -956,7 +957,7 @@ fun ChatScreen(
     }
 
     fun leaveChat() {
-        if (vm.pendingSend(conversationId) == null) vm.saveDraftAndMaybeTrash(conversationId, draft.trim())
+        if (vm.pendingSend(conversationId) == null) vm.saveDraftAndMaybeTrash(conversationId, draft)
         onBack()
     }
 
@@ -1551,7 +1552,9 @@ fun ChatScreen(
                         onCancelSend = ::cancelDelayedSend,
                         hasAttachments = visibleMedia.isNotEmpty(),
                         attachmentLoading = copyingVideo,
-                        longTextMms = vm.settings.longTextMms && (convo?.recipientCount ?: 1) <= 1,
+                        useSimpleCharacters = vm.settings.useSimpleCharacters,
+                        recipientCount = convo?.recipientCount ?: 1,
+                        longTextMms = vm.settings.longTextMms,
                         groupMms = convo?.groupMms == true && (convo?.recipientCount ?: 0) > 1,
                         onSend = {
                             val addr = convo?.address ?: return@InputBar
@@ -2029,7 +2032,7 @@ fun ChatScreen(
             timestamp = remember { System.currentTimeMillis() + 5 * 60_000L },
             saving = savingSchedule,
             onDone = { ts ->
-                val text = draft.trim()
+                val text = if (pendingMedia.isEmpty()) draft else draft.trim()
                 val addr = convo?.address ?: return@ReschedulePicker
                 if (savingSchedule) return@ReschedulePicker
                 savingSchedule = true
@@ -3051,6 +3054,8 @@ internal fun InputBar(
     attachmentLoading: Boolean = false,
     groupMms: Boolean = false,
     longTextMms: Boolean = false,
+    useSimpleCharacters: Boolean = false,
+    recipientCount: Int = 1,
     sims: List<SimCard> = emptyList(),
     currentSimId: Int = -1,
     onCycleSim: () -> Unit = {},
@@ -3060,34 +3065,16 @@ internal fun InputBar(
     onCancelSend: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val segments = remember(context, draft, currentSimId, hasAttachments, groupMms) {
-        multipartCount(draft, hasAttachments || groupMms) { text ->
-            SmsSender.manager(context, currentSimId).divideMessage(text).size
-        }
-    }
-    val showMms = longTextMms && segments != null
-    val shorter = remember(draft, currentSimId, segments, context) {
-        segments?.let { parts ->
-            shorterSms(draft, parts) { SmsSender.manager(context, currentSimId).divideMessage(it).size }
-        }
-    }
-    var previewShorter by remember(draft, currentSimId, shorter) { mutableStateOf(false) }
-    val isPending = sendCountdown > 0
-    if (previewShorter && shorter != null && !isPending) {
-        AlertDialog(
-            onDismissRequest = { previewShorter = false },
-            title = { Text(stringResource(R.string.sms_shorter_offer, shorter.parts)) },
-            text = { Text(shorter.text, Modifier.verticalScroll(rememberScrollState())) },
-            confirmButton = {
-                TextButton(onClick = { previewShorter = false; onDraftChange(shorter.text) }) {
-                    Text(stringResource(R.string.sms_use_wording))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { previewShorter = false }) { Text(stringResource(R.string.chat_cancel)) }
+    val outgoing = remember(context, draft, currentSimId, hasAttachments, groupMms, recipientCount, longTextMms, useSimpleCharacters) {
+        if (hasAttachments || groupMms || draft.isBlank()) null else {
+            prepareOutgoingText(draft, useSimpleCharacters, recipientCount, groupMms, longTextMms) {
+                SmsSender.manager(context, currentSimId).divideMessage(it).size
             }
-        )
+        }
     }
+    val segments = outgoing?.smsParts?.takeIf { it > 1 }
+    val showMms = outgoing?.useMms == true
+    val isPending = sendCountdown > 0
     Row(
         modifier = Modifier.fillMaxWidth().imePadding().padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -3102,16 +3089,7 @@ internal fun InputBar(
                 onValueChange = onDraftChange,
                 placeholder = { Text(placeholder) },
                 supportingText = segments?.let { count ->
-                    {
-                        Column {
-                            Text(stringResource(R.string.sms_segment_count, count))
-                            if (shorter != null && !isPending) {
-                                TextButton(onClick = { previewShorter = true }) {
-                                    Text(stringResource(R.string.sms_shorter_offer, shorter.parts))
-                                }
-                            }
-                        }
-                    }
+                    { Text(stringResource(R.string.sms_segment_count, count)) }
                 },
                 leadingIcon = {
                     IconButton(onClick = onAttach, enabled = !isPending && !attachmentLoading) {

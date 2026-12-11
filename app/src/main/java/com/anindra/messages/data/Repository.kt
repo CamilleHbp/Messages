@@ -1304,12 +1304,12 @@ class Repository(private val context: Context) {
     /** Stores a text message as 'sending'; SmsStatusReceiver confirms the final state. */
     fun sendText(conversationId: Long, body: String, subId: Int = -1): Message? {
         val sendingSim = outgoingSubscription(subId)
-        val clean = MessageBody.normalize(body)
         val chat = conversationByIdBlocking(conversationId) ?: return null
-        val useMms = TextMmsPolicy.useMms(chat.recipientCount, chat.groupMms, settings.longTextMms) {
-            com.anindra.messages.sms.SmsSender.manager(context, sendingSim).divideMessage(clean).size
+        val outgoing = prepareOutgoingText(body, settings.useSimpleCharacters, chat.recipientCount, chat.groupMms, settings.longTextMms) {
+            com.anindra.messages.sms.SmsSender.manager(context, sendingSim).divideMessage(it).size
         }
-        val transport = if (useMms) MmsSupport.TRANSPORT_MMS else MmsSupport.TRANSPORT_SMS
+        val clean = outgoing.body
+        val transport = if (outgoing.useMms) MmsSupport.TRANSPORT_MMS else MmsSupport.TRANSPORT_SMS
         val now = System.currentTimeMillis()
         val cv = ContentValues().apply {
             put("conversation_id", conversationId)
@@ -2157,7 +2157,7 @@ class Repository(private val context: Context) {
             }
             if (!claimed) return@runOnIo emptyList()
             val rows = if (record.media.isEmpty()) {
-                listOf(checkNotNull(sendText(id, record.draft.trim(), record.simId)))
+                listOf(checkNotNull(sendText(id, record.draft, record.simId)))
             } else listOf(sendPhotos(id, record.media, record.draft.trim(), record.simId))
             database.setTransactionSuccessful()
             rows
