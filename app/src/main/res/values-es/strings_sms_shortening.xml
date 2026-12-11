@@ -1,4 +1,4 @@
 <resources>
-    <string name="sms_shorter_offer">Reducir a %1$d SMS</string>
-    <string name="sms_use_wording">Usar este texto</string>
+    <string name="use_simple_characters">Usar caracteres simples</string>
+    <string name="use_simple_characters_summary">Simplifica la puntuación tipográfica y los acentos no compatibles de las letras latinas solo si se ahorra una parte del SMS. En los demás casos se conserva el texto original.</string>
 </resources>

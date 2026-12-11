@@ -86,6 +86,7 @@ object SettingsSearch {
             R.string.settings_privacy_title,
             R.string.settings_applock_title,
             R.string.return_archived_reply,
+            R.string.use_simple_characters,
             R.string.long_text_mms,
             R.string.screen_unknown_senders,
             R.string.keywords_title)

@@ -120,6 +120,13 @@ onOpenAccessibility: () -> Unit = {},
                 )
                 SettingsRow(
                     position = RowPosition.MIDDLE,
+                    title = stringResource(R.string.use_simple_characters),
+                    subtitle = stringResource(R.string.use_simple_characters_summary),
+                    checked = vm.settings.useSimpleCharacters,
+                    onChecked = { vm.settings.useSimpleCharacters = it }
+                )
+                SettingsRow(
+                    position = RowPosition.MIDDLE,
                     title = stringResource(R.string.long_text_mms),
                     checked = vm.settings.longTextMms,
                     onChecked = { vm.settings.longTextMms = it }

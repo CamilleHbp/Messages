@@ -366,6 +366,10 @@ class SettingsStore(context: Context) {
         get() = prefs.getBoolean("return_archived_on_reply", false)
         set(value) { prefs.edit().putBoolean("return_archived_on_reply", value).apply(); _revision.value++ }
 
+    var useSimpleCharacters: Boolean
+        get() = prefs.getBoolean("use_simple_characters", false)
+        set(value) { prefs.edit().putBoolean("use_simple_characters", value).apply(); _revision.value++ }
+
     var longTextMms: Boolean
         get() = prefs.getBoolean("long_text_mms", false)
         set(value) { prefs.edit().putBoolean("long_text_mms", value).apply(); _revision.value++ }

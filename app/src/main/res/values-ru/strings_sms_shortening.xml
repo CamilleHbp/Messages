@@ -1,4 +1,4 @@
 <resources>
-    <string name="sms_shorter_offer">Сократить до %1$d SMS</string>
-    <string name="sms_use_wording">Использовать этот текст</string>
+    <string name="use_simple_characters">Использовать простые символы</string>
+    <string name="use_simple_characters_summary">Упрощать типографские знаки препинания и убирать неподдерживаемые диакритические знаки у латинских букв, только если это уменьшит число частей SMS. В остальных случаях сохранять исходный текст.</string>
 </resources>
