@@ -275,6 +275,13 @@ onOpenAccessibility: () -> Unit = {},
                 onClick = onOpenAutoDelete
                 )
                 SettingsRow(
+                    position = RowPosition.MIDDLE,
+                    title = stringResource(R.string.use_simple_characters),
+                    subtitle = stringResource(R.string.use_simple_characters_summary),
+                    checked = vm.settings.useSimpleCharacters,
+                    onChecked = { vm.settings.useSimpleCharacters = it }
+                )
+                SettingsRow(
                 position = RowPosition.MIDDLE,
                 title = stringResource(R.string.mms_check_title),
                 onClick = onOpenMmsCheck

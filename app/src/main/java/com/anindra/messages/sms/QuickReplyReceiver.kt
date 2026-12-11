@@ -37,9 +37,9 @@ class QuickReplyReceiver : BroadcastReceiver() {
                         NotificationManagerCompat.from(context).cancel(notificationId)
                     } catch (_: SecurityException) {
                     }
-                    SmsSender.send(context, message.id, address, replyText, subId)
+                    SmsSender.send(context, message.id, address, message.body, subId)
                     if (android.provider.Telephony.Sms.getDefaultSmsPackage(context) == context.packageName) {
-                        repo.writeSentToSystem(address, replyText, subId)
+                        repo.writeSentToSystem(address, message.body, subId)
                     }
                 }
             } catch (_: Exception) {

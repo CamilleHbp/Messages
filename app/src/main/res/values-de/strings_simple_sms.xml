@@ -1,0 +1,5 @@
+<resources>
+    <string name="use_simple_characters">Einfache Zeichen verwenden</string>
+    <string name="use_simple_characters_summary">Typografische Satzzeichen und nicht unterstützte Akzente auf lateinischen Buchstaben nur vereinfachen, wenn dadurch ein SMS-Teil eingespart wird. Sonst bleibt der Originaltext erhalten.</string>
+    <string name="sms_segment_count">SMS-Teile · %1$d</string>
+</resources>

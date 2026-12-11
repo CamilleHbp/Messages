@@ -1718,10 +1718,15 @@ class Repository(private val context: Context) {
             removed > 0
         }
 
+    internal fun outgoingSms(body: String, subId: Int): OutgoingSms =
+        prepareSms(body, settings.useSimpleCharacters) {
+            com.anindra.messages.sms.SmsSender.manager(context, subId).divideMessage(it).size
+        }
+
     /** Stores a text message as 'sending'; SmsStatusReceiver confirms the final state. */
     fun sendText(conversationId: Long, body: String, subId: Int = -1): Message? {
         val now = System.currentTimeMillis()
-        val clean = MessageBody.normalize(body)
+        val clean = if (settings.useSimpleCharacters) outgoingSms(body, subId).body else body
         val cv = ContentValues().apply {
             put("conversation_id", conversationId)
             put("body", clean)

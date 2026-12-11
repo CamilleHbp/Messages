@@ -1,0 +1,5 @@
+<resources>
+    <string name="use_simple_characters">Use simple characters</string>
+    <string name="use_simple_characters_summary">Simplify smart punctuation and unsupported Latin accents only when doing so saves an SMS part. Otherwise, keep the original text.</string>
+    <string name="sms_segment_count">SMS parts · %1$d</string>
+</resources>

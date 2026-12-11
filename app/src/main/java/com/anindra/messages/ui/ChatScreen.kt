@@ -1998,7 +1998,14 @@ fun ChatScreen(
                 }
                 val chatAddress = convo?.address ?: ""
                 if (chatAddress.isBlank() || isPhoneNumber(chatAddress)) {
+                    val isMms = remember(currentSimId, isGroupConversation, settingsRevision) {
+                        vm.usesGroupMms(isGroupConversation, currentSimId)
+                    } || pendingMedia.isNotEmpty()
+                    val parts = remember(draft, currentSimId, isMms, settingsRevision) {
+                        if (isMms || draft.isBlank()) null else vm.smsParts(draft, currentSimId)
+                    }
                     InputBar(
+                        smsParts = parts,
                         draft = draft,
                         placeholder = stringResource(R.string.text_placeholder),
                         sims = sims,
@@ -2010,8 +2017,8 @@ fun ChatScreen(
                             if (pendingMedia.isNotEmpty()) {
                                 sendPendingMedia()
                             } else {
-                                val text = draft.trim()
-                                if (text.isNotEmpty()) {
+                                val text = draft
+                                if (text.isNotBlank()) {
                                     val addr = convo?.address ?: ""
                                     if (vm.isNumberBlocked(addr)) {
                                         showBlockedDialog = true
@@ -2605,7 +2612,7 @@ fun ChatScreen(
                 scheduledMinute = minute
             },
             onSchedule = { ts ->
-                val text = draft.trim()
+                val text = draft
                 val addr = convo?.address ?: return@ChatSchedulePicker
                 vm.scheduleMessage(addr, text, ts, conversationId) { ok ->
                     if (!ok) {
@@ -3994,6 +4001,7 @@ internal fun AlphanumericNotice(address: String) {
 @Composable
 internal fun InputBar(
     draft: String,
+    smsParts: Int? = null,
     placeholder: String,
     onDraftChange: (String) -> Unit,
     onSend: () -> Unit,
@@ -4099,6 +4107,14 @@ internal fun InputBar(
                 else Modifier.imeGuardedPadding()
             )
     ) {
+        if (smsParts != null && smsParts > 1) {
+            Text(
+                stringResource(R.string.sms_segment_count, smsParts),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.align(Alignment.End).padding(horizontal = 16.dp)
+            )
+        }
         if (suggestions.isNotEmpty()) {
             SuggestionChips(
                 suggestions = suggestions,

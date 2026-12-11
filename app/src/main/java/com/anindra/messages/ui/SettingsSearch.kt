@@ -124,6 +124,7 @@ object SettingsSearch {
             R.string.settings_retention_blocked,
             R.string.settings_retention_keep_spam)
         card(Route.ADVANCED, 14,
+            R.string.use_simple_characters,
             R.string.mms_check_title,
             R.string.settings_new_ui_title,
             R.string.transfer_log_title,
@@ -202,6 +203,7 @@ object SettingsSearch {
             R.string.settings_accessibility_title,
             R.string.accessibility_options_title,
             R.string.settings_retention_title,
+            R.string.use_simple_characters,
             R.string.mms_check_title,
             R.string.settings_scheduled_title,
             R.string.settings_new_ui_title,

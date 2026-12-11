@@ -374,6 +374,12 @@ fun AdvancedSettingsScreen(
             // Support
         SettingsCard(14) {
                 SettingsRow(
+                    title = stringResource(R.string.use_simple_characters),
+                    subtitle = stringResource(R.string.use_simple_characters_summary),
+                    checked = vm.settings.useSimpleCharacters,
+                    onChecked = { vm.settings.useSimpleCharacters = it }
+                )
+                SettingsRow(
                     title = stringResource(R.string.mms_check_title),
                     subtitle = null,
                     onClick = onOpenMmsCheck

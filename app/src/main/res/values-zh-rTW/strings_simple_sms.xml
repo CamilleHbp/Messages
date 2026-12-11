@@ -1,0 +1,5 @@
+<resources>
+    <string name="use_simple_characters">使用簡單字元</string>
+    <string name="use_simple_characters_summary">僅在能減少簡訊則數時，才簡化排版標點和帶有不支援重音符號的拉丁字母。其他情況下保留原文。</string>
+    <string name="sms_segment_count">簡訊段數 · %1$d</string>
+</resources>

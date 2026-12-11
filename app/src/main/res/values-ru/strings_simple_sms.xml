@@ -1,0 +1,5 @@
+<resources>
+    <string name="use_simple_characters">Использовать простые символы</string>
+    <string name="use_simple_characters_summary">Упрощать типографские знаки препинания и убирать неподдерживаемые диакритические знаки у латинских букв, только если это уменьшит число частей SMS. В остальных случаях сохранять исходный текст.</string>
+    <string name="sms_segment_count">Части SMS · %1$d</string>
+</resources>

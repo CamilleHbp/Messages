@@ -1,0 +1,5 @@
+<resources>
+    <string name="use_simple_characters">Używaj prostych znaków</string>
+    <string name="use_simple_characters_summary">Upraszczaj typograficzne znaki interpunkcyjne i nieobsługiwane znaki diakrytyczne w literach łacińskich tylko wtedy, gdy skróci to SMS o co najmniej jedną część. W pozostałych przypadkach zachowaj oryginalny tekst.</string>
+    <string name="sms_segment_count">Części SMS · %1$d</string>
+</resources>

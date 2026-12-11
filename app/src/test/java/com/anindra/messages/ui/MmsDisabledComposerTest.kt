@@ -97,7 +97,8 @@ class MmsDisabledComposerTest {
     @Test
     fun aGroupTextFallsBackToSmsInsteadOfMms() {
         assertTrue(
-            main.contains("recipients.size > 1 && settings.mmsEnabled &&")
+            main.contains("if (usesGroupMms(recipients.size > 1, subId))") &&
+                main.contains("isGroup && settings.mmsEnabled && SmsSender.groupMmsEnabled(")
         )
     }
 

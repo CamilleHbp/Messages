@@ -1,0 +1,5 @@
+<resources>
+    <string name="use_simple_characters">सरल वर्ण इस्तेमाल करें</string>
+    <string name="use_simple_characters_summary">टाइपोग्राफ़िक विराम चिह्नों और लैटिन अक्षरों के असमर्थित उच्चारण चिह्नों को तभी सरल बनाएँ जब इससे SMS के हिस्से कम हों। अन्यथा मूल टेक्स्ट रखें।</string>
+    <string name="sms_segment_count">SMS खंड · %1$d</string>
+</resources>

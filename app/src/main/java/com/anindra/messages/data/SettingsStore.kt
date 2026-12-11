@@ -184,6 +184,10 @@ class SettingsStore(context: Context) {
         get() = prefs.getBoolean(KEY_SOUNDS, DEFAULTS_SOUNDS)
         set(v) { prefs.edit().putBoolean(KEY_SOUNDS, v).apply(); _revision.value++ }
 
+    var useSimpleCharacters: Boolean
+        get() = prefs.getBoolean("use_simple_characters", false)
+        set(value) { prefs.edit().putBoolean("use_simple_characters", value).apply(); _revision.value++ }
+
     var deliveryReportsEnabled: Boolean
         get() = prefs.getBoolean(KEY_DELIVERY_REPORTS, DEFAULTS_DELIVERY)
         set(v) { prefs.edit().putBoolean(KEY_DELIVERY_REPORTS, v).apply(); _revision.value++ }

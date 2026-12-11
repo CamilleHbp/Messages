@@ -1,0 +1,5 @@
+<resources>
+    <string name="use_simple_characters">シンプルな文字を使用</string>
+    <string name="use_simple_characters_summary">SMS の分割数が減る場合にのみ、装飾的な句読点や非対応のアクセント付きラテン文字を簡略化します。それ以外は元の文章を保ちます。</string>
+    <string name="sms_segment_count">SMS 分割数 · %1$d</string>
+</resources>

@@ -1,0 +1,5 @@
+<resources>
+    <string name="use_simple_characters">使用简单字符</string>
+    <string name="use_simple_characters_summary">仅在可以减少短信分段时，才简化排印标点和带有不受支持的重音符号的拉丁字母。其他情况下保留原文。</string>
+    <string name="sms_segment_count">短信段数 · %1$d</string>
+</resources>

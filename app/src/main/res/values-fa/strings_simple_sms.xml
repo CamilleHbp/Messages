@@ -1,0 +1,5 @@
+<resources>
+    <string name="use_simple_characters">استفاده از نویسه‌های ساده</string>
+    <string name="use_simple_characters_summary">نشانه‌های نگارشی و اعراب پشتیبانی‌نشدهٔ حروف لاتین فقط زمانی ساده می‌شوند که تعداد بخش‌های پیامک کاهش یابد. در غیر این صورت متن اصلی حفظ می‌شود.</string>
+    <string name="sms_segment_count">بخش‌های پیامک · %1$d</string>
+</resources>

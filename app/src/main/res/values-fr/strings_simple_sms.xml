@@ -1,0 +1,5 @@
+<resources>
+    <string name="use_simple_characters">Utiliser des caractères simples</string>
+    <string name="use_simple_characters_summary">Simplifie la ponctuation typographique et les accents non pris en charge sur les lettres latines seulement si cela réduit le nombre de segments du SMS. Sinon, le texte d’origine est conservé.</string>
+    <string name="sms_segment_count">Segments SMS · %1$d</string>
+</resources>

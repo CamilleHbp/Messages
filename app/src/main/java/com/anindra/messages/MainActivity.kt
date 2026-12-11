@@ -691,9 +691,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // recipients never see a group and their replies come back private
         // (#448); this is the same rule AOSP, QKSMS and Fossify follow. Where the
         // carrier forbids a group MMS, the per-person SMS below is the fallback.
-        if (recipients.size > 1 && settings.mmsEnabled &&
-            SmsSender.groupMmsEnabled(getApplication(), subId)
-        ) {
+        if (usesGroupMms(recipients.size > 1, subId)) {
             val stored = repo.sendTextAsMms(conversationId, body, subId) ?: return
             if (settings.soundsEnabled) NotificationHelper.playSentSound(getApplication())
             val handedOff = SmsSender.sendMms(
@@ -712,7 +710,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // send is still a send.
         val results = recipients.map { address ->
             SmsSender.send(
-                getApplication(), stored.id, address, body,
+                getApplication(), stored.id, address, stored.body,
                 subId, settings.deliveryReportsEnabled
             )
         }
@@ -941,6 +939,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (!handedOff) repo.markMessageStatusSuspend(messageId, "failed")
         }
     }
+
+    internal fun usesGroupMms(isGroup: Boolean, subId: Int) =
+        isGroup && settings.mmsEnabled && SmsSender.groupMmsEnabled(getApplication(), subId)
+
+    internal fun smsParts(body: String, subId: Int) = repo.outgoingSms(body, subId).parts
 
     fun deliveryReportsEnabled() = settings.deliveryReportsEnabled
 
@@ -1342,7 +1345,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val stored = repo.sendText(targetConversationId, plan.body, subId) ?: return
                 handOff(listOf(stored.id), target.address) {
                     SmsSender.send(
-                        getApplication(), stored.id, target.address, plan.body,
+                        getApplication(), stored.id, target.address, stored.body,
                         subId, settings.deliveryReportsEnabled
                     )
                 }

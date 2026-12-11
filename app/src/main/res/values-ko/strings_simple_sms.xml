@@ -1,0 +1,5 @@
+<resources>
+    <string name="use_simple_characters">간단한 문자 사용</string>
+    <string name="use_simple_characters_summary">SMS 분할 개수가 줄어들 때만 인쇄용 문장 부호와 지원되지 않는 악센트가 붙은 라틴 문자를 단순화합니다. 그 외에는 원문을 유지합니다.</string>
+    <string name="sms_segment_count">SMS 분할 수 · %1$d</string>
+</resources>

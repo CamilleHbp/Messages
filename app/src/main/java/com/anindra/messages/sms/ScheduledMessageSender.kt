@@ -63,11 +63,11 @@ class ScheduledMessageSender : BroadcastReceiver() {
     private fun send(context: Context, id: Long, address: String, body: String, subId: Int) {
         try {
             val repo = (context.applicationContext as MessagesApplication).repository
-            val stored = repo.sendText(repo.getOrCreateConversationBlocking(address), body)
+            val stored = repo.sendText(repo.getOrCreateConversationBlocking(address), body, subId)
             if (stored != null) {
                 try {
                     SmsSender.send(
-                        context, stored.id, address, body, subId,
+                        context, stored.id, address, stored.body, subId,
                         repo.settings.deliveryReportsEnabled
                     )
                 } catch (_: Exception) {

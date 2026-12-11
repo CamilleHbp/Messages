@@ -1,0 +1,5 @@
+<resources>
+    <string name="use_simple_characters">استخدام أحرف بسيطة</string>
+    <string name="use_simple_characters_summary">بسّط علامات الترقيم الطباعية والحروف اللاتينية ذات العلامات غير المدعومة فقط إذا قلّ عدد أجزاء رسالة SMS. وإلا احتفظ بالنص الأصلي.</string>
+    <string name="sms_segment_count">أجزاء الرسالة القصيرة · %1$d</string>
+</resources>
