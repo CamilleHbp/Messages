@@ -1160,8 +1160,8 @@ fun ChatScreen(
     var previewImage by remember { mutableStateOf<Message?>(null) }
     var playingVideo by remember { mutableStateOf<Message?>(null) }
 
-    var pendingSendText by remember { mutableStateOf("") }
-    var sendCountdown by remember { mutableIntStateOf(0) }
+    var pendingSend by remember(conversationId) { mutableStateOf<DelayedSms?>(null) }
+    var sendCountdown by remember(conversationId) { mutableIntStateOf(0) }
 
     var showSchedulePicker by remember { mutableStateOf(false) }
     var scheduleStep by remember { mutableStateOf("date") }
@@ -1169,20 +1169,25 @@ fun ChatScreen(
     var scheduledHour by remember { mutableIntStateOf(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) }
     var scheduledMinute by remember { mutableIntStateOf(Calendar.getInstance().get(Calendar.MINUTE)) }
 
-    // sendAttempt (re)arms the countdown effect; Compose cancels the old one (#93)
-    var sendAttempt by remember { mutableIntStateOf(0) }
-    LaunchedEffect(sendAttempt) {
-        if (sendAttempt == 0 || pendingSendText.isEmpty() || sendCountdown <= 0) return@LaunchedEffect
-        while (sendCountdown > 0) {
-            delay(1000L)
-            sendCountdown--
-        }
-        val toSend = pendingSendText
-        pendingSendText = ""
-        vm.send(conversationId, toSend, currentSimId)
+    val queued = pendingSend
+    fun finishCountdown(message: DelayedSms) {
+        if (!message.isCurrent(pendingSend)) return
+        pendingSend = null
+        sendCountdown = 0
+        vm.send(conversationId, message.text, message.simId)
         vm.saveDraft(conversationId, "")
         draft = ""
         showEmoji = false
+    }
+
+    LaunchedEffect(queued) {
+        if (queued == null) return@LaunchedEffect
+        while (sendCountdown > 0) {
+            delay(1000L)
+            if (!queued.isCurrent(pendingSend)) return@LaunchedEffect
+            sendCountdown--
+        }
+        finishCountdown(queued)
     }
 
     // SIM management
@@ -2019,9 +2024,8 @@ fun ChatScreen(
                                     }
                                     if (addr.isBlank()) return@InputBar
                                     if (vm.settings.delayedSendingEnabled) {
-                                        pendingSendText = text
+                                        pendingSend = DelayedSms(text, currentSimId)
                                         sendCountdown = vm.settings.delaySeconds
-                                        sendAttempt++
                                     } else {
                                         vm.send(conversationId, text, currentSimId)
                                         vm.saveDraft(conversationId, "")
@@ -2423,7 +2427,7 @@ fun ChatScreen(
                     )
                 }
             }
-            if (sendCountdown > 0) {
+            if (queued != null && sendCountdown > 0) {
                 Surface(
                     color = MaterialTheme.colorScheme.primaryContainer,
                     shape = RoundedCornerShape(12.dp),
@@ -2440,10 +2444,13 @@ fun ChatScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
+                        IconButton(onClick = { finishCountdown(queued) }) {
+                            Icon(Icons.AutoMirrored.Rounded.Send, stringResource(R.string.notif_scheduled_send_now))
+                        }
                         TextButton(onClick = {
-                            sendAttempt++          // cancels the ticking effect
+                            if (!queued.isCurrent(pendingSend)) return@TextButton
+                            pendingSend = null
                             sendCountdown = 0
-                            pendingSendText = ""
                         }) {
                             Text(stringResource(R.string.chat_cancel))
                         }
