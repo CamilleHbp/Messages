@@ -15,6 +15,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
+import com.anindra.messages.data.Conversation
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -193,8 +200,9 @@ private fun isYesterday(ts: Long): Boolean =
 fun UnreadBadge(count: Int, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
-            .size(20.dp)
+            .sizeIn(minWidth = 20.dp, minHeight = 20.dp)
             .background(MaterialTheme.colorScheme.primary, CircleShape)
+            .padding(horizontal = 4.dp)
             .clearAndSetSemantics {},
         contentAlignment = Alignment.Center
     ) {
@@ -314,4 +322,44 @@ internal fun photoCountLabel(context: android.content.Context, count: Int): Stri
 internal fun photoDraftPreview(countLabel: String, caption: String): String {
     val line = caption.lineSequence().map(String::trim).filter(String::isNotEmpty).joinToString(" ")
     return if (line.isEmpty()) countLabel else "$countLabel · $line"
+}
+
+internal fun unreadBefore(threads: List<Conversation>, firstVisible: Int): Int =
+    threads.subList(0, firstVisible.coerceIn(0, threads.size)).sumOf { it.unreadCount }
+
+internal fun bubbleCount(count: Int) = if (count > 99) "99+" else count.toString()
+
+@Composable
+internal fun UnreadJump(count: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val label = stringResource(R.string.inbox_jump_newest) + ", " + stringResource(R.string.access_unread, count)
+    val colors = MaterialTheme.colorScheme
+    Box(modifier.clickable(role = Role.Button, onClick = onClick)) {
+        Surface(
+            modifier = Modifier.padding(top = 4.dp, end = 4.dp).size(48.dp),
+            shape = CircleShape,
+            color = colors.primaryContainer.copy(alpha = 0.88f),
+            contentColor = colors.onPrimaryContainer,
+            border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.18f)),
+            shadowElevation = 4.dp
+        ) {
+            Icon(Icons.Rounded.ArrowUpward, label, Modifier.padding(11.dp))
+        }
+        Surface(
+            modifier = Modifier.align(Alignment.TopEnd).clearAndSetSemantics {},
+            shape = CircleShape,
+            color = colors.primary,
+            contentColor = colors.onPrimary,
+            border = BorderStroke(1.5.dp, colors.surface)
+        ) {
+            Box(Modifier.sizeIn(minWidth = 22.dp, minHeight = 22.dp), contentAlignment = Alignment.Center) {
+                androidx.compose.material3.Text(
+                    bubbleCount(count),
+                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    maxLines = 1
+                )
+            }
+        }
+    }
 }

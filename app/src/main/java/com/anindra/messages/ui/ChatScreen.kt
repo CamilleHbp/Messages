@@ -1210,6 +1210,18 @@ fun ChatScreen(
             }
         }
     }
+    LaunchedEffect(conversationId, listState, focusedSearchId) {
+        if (focusedSearchId != null) return@LaunchedEffect
+        var height = 0
+        var atBottom = false
+        snapshotFlow { listState.layoutInfo.viewportSize.height to listState.canScrollForward }
+            .collect { (nextHeight, canScroll) ->
+                val follow = shouldFollowResize(height, nextHeight, atBottom, listState.isScrollInProgress)
+                height = nextHeight
+                atBottom = !canScroll || follow
+                if (follow && canScroll) listState.scrollToItem(Int.MAX_VALUE)
+            }
+    }
     val chatLifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(conversationId, messages.size) {
         if (messages.isNotEmpty() &&
@@ -3375,3 +3387,6 @@ internal fun ForwardPicker(
         }
     )
 }
+
+internal fun shouldFollowResize(previous: Int, current: Int, atBottom: Boolean, scrolling: Boolean) =
+    current in 1 until previous && atBottom && !scrolling

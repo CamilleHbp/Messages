@@ -1,0 +1,8 @@
+<resources>
+    <color name="launcher_forest_background">#386A20</color>
+    <color name="launcher_lavender_background">#6750A4</color>
+    <color name="launcher_ocean_background">#0061A4</color>
+    <color name="launcher_rose_background">#984061</color>
+    <color name="launcher_sunset_background">#9C432E</color>
+    <color name="launcher_teal_background">#006A6A</color>
+</resources>

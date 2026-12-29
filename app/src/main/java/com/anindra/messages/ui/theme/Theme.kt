@@ -322,10 +322,8 @@ fun MessagesTheme(
         LocalReduceMotion provides a11y.reduceMotionEnabled,
         LocalLargeTouchTargets provides a11y.largeTouchTargetsEnabled
     ) {
-        MaterialTheme(
-            colorScheme = colorScheme,
-            typography = typography,
-            content = content
-        )
+        com.anindra.messages.AccentTheme(colorScheme, darkTheme, a11y.highContrastEnabled) { accented ->
+            MaterialTheme(colorScheme = accented, typography = typography, content = content)
+        }
     }
 }

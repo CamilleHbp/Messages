@@ -17,8 +17,8 @@ android {
         applicationId = "com.anindra.messages"
         minSdk = 29
         targetSdk = 36
-        versionCode = 59
-        versionName = "1.0.30-camille.26"
+        versionCode = 65
+        versionName = "1.0.31"
     }
 
     // RELEASE_KEYSTORE lets a throwaway key stand in for a side build without
@@ -75,6 +75,7 @@ android {
 }
 
 dependencies {
+    implementation("androidx.lifecycle:lifecycle-process:2.9.1")
     implementation(files("libs/camille-updater-1.0.7.aar"))
     implementation(project(":mms"))
     implementation(libs.androidx.core.ktx)

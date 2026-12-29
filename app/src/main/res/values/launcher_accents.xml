@@ -1,0 +1,12 @@
+<resources>
+    <string name="launcher_accent_title">Accent colour</string>
+    <string-array name="launcher_accent_names">
+        <item>App default</item>
+        <item>Ocean</item>
+        <item>Forest</item>
+        <item>Teal</item>
+        <item>Lavender</item>
+        <item>Rose</item>
+        <item>Sunset</item>
+    </string-array>
+</resources>

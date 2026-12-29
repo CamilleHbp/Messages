@@ -122,6 +122,8 @@ import com.anindra.messages.data.Conversation
 import com.anindra.messages.data.ConversationList
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import com.anindra.messages.ui.UnreadJump
+import com.anindra.messages.ui.unreadBefore
 import com.anindra.messages.ui.InboxActions
 import com.anindra.messages.ui.EmptyConversationList
 import com.anindra.messages.ui.A11y
@@ -389,6 +391,8 @@ fun ConversationsScreen(
                     } else {
                         Text(
                             stringResource(R.string.conversations_messages),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.headlineSmall,
                             modifier = Modifier.weight(1f)
                         )
@@ -490,38 +494,63 @@ fun ConversationsScreen(
                     LocalNowTick provides nowTick,
                     LocalScheduledPreview provides scheduledPreview
                 ) {
-                    LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
-                        items(displayed, key = { it.id }) { convo ->
-                            SwipeableConversationItem(
-                                context,
-                                modifier = Modifier.animateItem(
-                                    fadeInSpec = motionTween(
-                                        reduceMotion = reduceMotion,
-                                        durationMs = Motion.DURATION_SHORT4
-                                    ),
-                                    placementSpec = motionSpring(reduceMotion),
-                                    fadeOutSpec = motionTween(
-                                        reduceMotion = reduceMotion,
-                                        durationMs = Motion.DURATION_SHORT4
-                                    )
-                                ),
-                                settings = rowSettings,
-                                swipeEnabled = rowSettings.swipeEnabled && !showArchived,
-                                convo = convo,
-                                workProfile = workNums.contains(phoneKey(convo.address)),
-                                showArchived = showArchived,
-                                onClick = {
-                                    onOpenConversation(
-                                        convo.id,
-                                        if (searching) ConversationList.handoffQuery(convo, query) else ""
-                                    )
-                                },
-                                onDelete = { moveToTrash(convo) },
-                                onArchive = { archiveWithUndo(convo) },
-                                onLongClick = { sheetConvoId = convo.id }
-                            )
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        val unreadAbove by remember(displayed, listState) {
+                            derivedStateOf { unreadBefore(displayed, listState.firstVisibleItemIndex) }
                         }
-                        item(key = "spacer") { Spacer(Modifier.height(96.dp)) }
+                        val showJump = !searching && !showArchived && unreadAbove > 0
+                        val bubbleBottom = with(LocalDensity.current) { 64.dp.roundToPx() }
+                        val besideJump by remember(listState, bubbleBottom) {
+                            derivedStateOf {
+                                listState.layoutInfo.visibleItemsInfo
+                                    .takeWhile { it.offset < bubbleBottom }
+                                    .map { it.key }
+                            }
+                        }
+                        LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+                            items(displayed, key = { it.id }) { convo ->
+                                SwipeableConversationItem(
+                                    context,
+                                    modifier = Modifier.animateItem(
+                                        fadeInSpec = motionTween(
+                                            reduceMotion = reduceMotion,
+                                            durationMs = Motion.DURATION_SHORT4
+                                        ),
+                                        placementSpec = motionSpring(reduceMotion),
+                                        fadeOutSpec = motionTween(
+                                            reduceMotion = reduceMotion,
+                                            durationMs = Motion.DURATION_SHORT4
+                                        )
+                                    ).padding(end = if (showJump && convo.id in besideJump) 60.dp else 0.dp),
+                                    settings = rowSettings,
+                                    swipeEnabled = rowSettings.swipeEnabled && !showArchived,
+                                    convo = convo,
+                                    workProfile = workNums.contains(phoneKey(convo.address)),
+                                    showArchived = showArchived,
+                                    onClick = {
+                                        onOpenConversation(
+                                            convo.id,
+                                            if (searching) ConversationList.handoffQuery(convo, query) else ""
+                                        )
+                                    },
+                                    onDelete = { moveToTrash(convo) },
+                                    onArchive = { archiveWithUndo(convo) },
+                                    onLongClick = { sheetConvoId = convo.id }
+                                )
+                            }
+                            item(key = "spacer") { Spacer(Modifier.height(96.dp)) }
+                        }
+                        if (showJump) {
+                            UnreadJump(
+                                count = unreadAbove,
+                                modifier = Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 16.dp)
+                            ) {
+                                scope.launch {
+                                    if (reduceMotion) listState.scrollToItem(0)
+                                    else listState.animateScrollToItem(0)
+                                }
+                            }
+                        }
                     }
                 }
             }

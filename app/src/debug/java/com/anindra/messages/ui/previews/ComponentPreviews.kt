@@ -34,6 +34,7 @@ import com.anindra.messages.ui.SettingsRow
 import com.anindra.messages.ui.SkeletonConversationRow
 import com.anindra.messages.ui.SwipeActionPreview
 import com.anindra.messages.ui.SwipeDirection
+import com.anindra.messages.ui.UnreadJump
 import com.anindra.messages.ui.UnreadBadge
 import com.anindra.messages.ui.WorkProfileBadge
 import com.anindra.messages.ui.theme.A11yOptions
@@ -232,6 +233,7 @@ private fun AvatarsAndBadgesPreview() {
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
+            UnreadJump(6) {}
             listOf(1, 9, 99, 100).forEach {
                 UnreadBadge(count = it, modifier = Modifier.padding(end = 10.dp))
             }
@@ -642,4 +644,11 @@ private fun NotificationPreviewPickerPreview() {
             onDismiss = {}
         )
     }
+}
+
+/** Shows the selected AccentIcon inside the picker using the app's AccentTheme. */
+@PreviewLightDark
+@Composable
+private fun AccentPickerPreview() {
+    Stage { com.anindra.messages.AccentPicker() }
 }

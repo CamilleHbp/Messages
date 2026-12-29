@@ -1,0 +1,12 @@
+<resources>
+    <string name="launcher_accent_title">Couleur d’accentuation</string>
+    <string-array name="launcher_accent_names">
+        <item>Par défaut</item>
+        <item>Océan</item>
+        <item>Forêt</item>
+        <item>Sarcelle</item>
+        <item>Lavande</item>
+        <item>Rose</item>
+        <item>Coucher de soleil</item>
+    </string-array>
+</resources>

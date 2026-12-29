@@ -270,6 +270,7 @@ fun SettingsScreen(
                     subtitle = themeLabel(themeMode, context),
                     onClick = { themeDialog = true }
                 )
+                com.anindra.messages.AccentPicker()
                 val selectedSub = sims.firstOrNull { it.subscriptionId == vm.settings.simSubscriptionId }
                 val currentSimLabel = if (selectedSub == null) {
                     context.getString(R.string.sim_default)

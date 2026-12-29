@@ -57,7 +57,6 @@
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.APP_MESSAGING" />
             </intent-filter>
@@ -132,6 +131,97 @@
                 <data android:mimeType="application/x-vcard" />
             </intent-filter>
         </activity>
+        <activity-alias
+            android:name="com.anindra.messages.launcher.Default"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher"
+            android:targetActivity="com.anindra.messages.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name="com.anindra.messages.launcher.Ocean"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/launcher_ocean"
+            android:roundIcon="@mipmap/launcher_ocean"
+            android:targetActivity="com.anindra.messages.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name="com.anindra.messages.launcher.Forest"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/launcher_forest"
+            android:roundIcon="@mipmap/launcher_forest"
+            android:targetActivity="com.anindra.messages.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name="com.anindra.messages.launcher.Teal"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/launcher_teal"
+            android:roundIcon="@mipmap/launcher_teal"
+            android:targetActivity="com.anindra.messages.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name="com.anindra.messages.launcher.Lavender"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/launcher_lavender"
+            android:roundIcon="@mipmap/launcher_lavender"
+            android:targetActivity="com.anindra.messages.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name="com.anindra.messages.launcher.Rose"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/launcher_rose"
+            android:roundIcon="@mipmap/launcher_rose"
+            android:targetActivity="com.anindra.messages.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name="com.anindra.messages.launcher.Sunset"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/launcher_sunset"
+            android:roundIcon="@mipmap/launcher_sunset"
+            android:targetActivity="com.anindra.messages.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
 
         <activity
             android:name=".sms.FullScreenSmsActivity"

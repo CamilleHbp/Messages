@@ -28,4 +28,5 @@
     <!-- Motion -->
     <string name="a11y_reduce_motion_title">Réduire les animations</string>
     <string name="a11y_reduce_motion_desc">Désactiver les animations et les transitions</string>
+    <string name="inbox_jump_newest">Aller aux conversations les plus récentes</string>
 </resources>
