@@ -3,6 +3,18 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+fun androidVersionCode(version: String): Int {
+    val parts = version.split('.')
+    require(parts.size == 3 && parts.all { it.matches(Regex("0|[1-9][0-9]*")) }) {
+        "Expected a numeric major.minor.patch version, got $version"
+    }
+    val (major, minor, patch) = parts.map { it.toInt() }
+    require(minor in 0..999 && patch in 0..999) { "Minor and patch must fit three digits" }
+    val code = major * 1_000_000L + minor * 1_000L + patch
+    require(code in 1L..2_100_000_000L) { "Invalid Android version code for $version" }
+    return code.toInt()
+}
+
 android {
     namespace = "com.anindra.messages"
     compileSdk = 36
@@ -17,8 +29,8 @@ android {
         applicationId = "com.anindra.messages"
         minSdk = 29
         targetSdk = 36
-        versionCode = 65
-        versionName = "1.0.31"
+        versionName = "1.0.32"
+        versionCode = androidVersionCode(requireNotNull(versionName))
     }
 
     // RELEASE_KEYSTORE lets a throwaway key stand in for a side build without

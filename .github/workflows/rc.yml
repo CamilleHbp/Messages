@@ -88,9 +88,9 @@ jobs:
           BASE="${TAG#v}"
           BASE="${BASE%-rc*}"
           NAME=$(grep -oE 'versionName = "[^"]+"' app/build.gradle.kts | cut -d '"' -f2)
-          CODE=$(grep -oE 'versionCode = [0-9]+' app/build.gradle.kts | head -1 | grep -oE '[0-9]+')
+          CODE=$(bash .github/android-version-code.sh "$NAME")
           if [ "$BASE" != "$NAME" ]; then
-            echo "::error::tag $TAG says $BASE but versionName is $NAME - bump versionName/versionCode and commit before tagging"
+            echo "::error::tag $TAG says $BASE but versionName is $NAME - bump versionName and commit before tagging"
             exit 1
           fi
           if curl -sf -o /dev/null -H "Authorization: Bearer $GH_TOKEN" \
